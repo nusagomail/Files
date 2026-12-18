@@ -15,9 +15,9 @@ Nomor versi = nomor run GitHub Actions (`NOMOR_BUILD`), jadi setiap build lebih 
 
 ## Kunci tanda tangan (sekali saja)
 
-**Status: terpasang sejak 18 Desember 2026, mulai rilis v1.0.3.** Cadangan kunci (sandi dan teks base64) dipegang
-pemilik di file `kunci-storage-analyzer.txt`. Rilis v1.0.1 dan v1.0.2 memakai kunci sementara: HP yang memasangnya
-harus copot pasang sekali sebelum memasang v1.0.3 atau yang lebih baru. Build di `main` gagal bila secret kunci kosong,
+**Status: terpasang sejak 18 Desember 2026, mulai rilis v1.0.4.** Cadangan kunci (sandi dan teks base64) dipegang
+pemilik di file `kunci-storage-analyzer.txt`. Rilis v1.0.1 dan v1.0.2 memakai kunci sementara (v1.0.3 hanya build branch): HP yang memasangnya
+harus copot pasang sekali sebelum memasang v1.0.4 atau yang lebih baru. Build di `main` gagal bila secret kunci kosong,
 agar tidak ada rilis dengan kunci sementara lagi.
 
 Cara membuat kunci baru (bila cadangan hilang):
