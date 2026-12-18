@@ -1,6 +1,7 @@
-# Storage Analyzer: aturan kerja untuk Claude Code
+# Files: aturan kerja untuk Claude Code
 
-Aplikasi Android untuk menganalisis penyimpanan HP, dipakai pemilik sendiri. Kotlin + Jetpack Compose (Material 3),
+Aplikasi Android pengelola file dan penganalisis penyimpanan HP, dipakai pemilik sendiri (dulu bernama Storage
+Analyzer; repo `nusagomail/Files`). Kotlin + Jetpack Compose (Material 3),
 minSdk 30 (Android 11), tanpa server. APK dibuat GitHub Actions dan dipasang manual (sideload), tidak lewat Play Store.
 Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 
@@ -23,6 +24,14 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   di dalam aplikasi; geser kiri/kanan untuk file lain di folder yang sama, terbaru dulu. Word, Excel, PowerPoint, RAW,
   dan jenis lain tetap dibuka dengan aplikasi lain (pembacanya butuh pustaka besar). Media3 menambah izin
   `ACCESS_NETWORK_STATE`; izin itu dibuang di manifest (`tools:node="remove"`).
+- **Rebranding menjadi Files dan revamp menjadi pengelola file (pemilik 2026-12-18).** Empat tab: Beranda (cari,
+  ringkasan penyimpanan, kategori Foto/Video/Audio/Dokumen/APK & arsip/Unduhan, saran bersih), Jelajah (semua folder
+  dan file langsung dari disk, urut nama/ukuran/terbaru, file tersembunyi opsional, folder baru), Analisis (file besar,
+  peta folder, WhatsApp), dan Aplikasi. Tekan lama untuk memilih; aksi: salin, pindahkan (lewat "papan" lalu Tempel di
+  folder tujuan, nama bentrok diberi akhiran " (1)", tidak pernah menimpa), hapus, ganti nama, bagikan. Setelah
+  operasi, hasil pindai diperbarui diam-diam (tidak masuk riwayat). **Sengaja tidak diganti**: `applicationId`
+  `id.nusago.storage` (agar update terpasang di atas versi lama, izin dan riwayat tetap) dan folder sampah
+  `.StorageAnalyzer` (agar isi sampah lama tetap terbaca).
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -54,6 +63,10 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Pindah ke sampah, pulihkan, hapus permanen (aplikasi dan MediaStore) | `sistem/Hapus.kt` |
 | Jenis file yang bisa ditampilkan di dalam aplikasi | `hitung/Penampil.kt` |
 | Penampil foto, video, audio, PDF, teks | `ui/LayarPenampil.kt` |
+| Aturan jelajah: urutan, nama valid, boleh tempel, nama tujuan, cocok cari | `hitung/Operasi.kt` |
+| Kategori Beranda dan pencarian dari hasil pindai | `hitung/Kategori.kt` |
+| Baca isi folder, salin/pindah, ganti nama, folder baru, bagikan | `sistem/Operasi.kt` |
+| Layar Jelajah, Kategori, Cari, Analisis; gambar kecil (thumbnail) | `ui/LayarJelajah.kt`, `ui/LayarKategori.kt`, `ui/LayarCari.kt`, `ui/LayarAnalisis.kt`, `ui/Gambar.kt` |
 | Tata letak treemap | `hitung/Treemap.kt` |
 | Riwayat pindai dan perbandingan | `hitung/Riwayat.kt` (disimpan di `filesDir/riwayat.json`, 30 terakhir) |
 | Format ukuran, angka, tanggal | `hitung/Format.kt` |

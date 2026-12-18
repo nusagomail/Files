@@ -6,7 +6,7 @@ import java.security.MessageDigest
 
 /** "12 file (3,40 GB)". */
 fun ringkasFile(daftar: Collection<InfoFile>): String =
-    "${formatAngka(daftar.size.toLong())} file (${formatUkuran(daftar.sumOf { it.ukuran })})"
+    "${formatAngka(daftar.size.toLong())} ${if (daftar.any { it.folder }) "item" else "file"} (${formatUkuran(daftar.sumOf { it.ukuran })})"
 
 /**
  * Hasil pindai setelah [hilang] tidak ada lagi di tempatnya (dipindah ke tempat sampah atau dihapus).
@@ -54,6 +54,7 @@ fun HasilPindai.tanpa(hilang: Collection<InfoFile>): HasilPindai {
         jumlahPerJenis = jumlahJenis,
         terbesar = terbesar.saring(),
         lama = lama.saring(),
+        semua = semua.saring(),
         whatsapp = RingkasanWa(waUkuran, waJumlah, waTerkirim, whatsapp.terbesar.saring()),
         mediaPerPaket = media,
         jumlahFile = jumlahFile - hilang.size,

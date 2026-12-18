@@ -3,47 +3,48 @@ package id.nusago.storage
 import android.app.Activity
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.*
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.Chat
+import androidx.compose.material.icons.automirrored.outlined.DriveFileMove
+import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import id.nusago.storage.hitung.InfoFile
-import id.nusago.storage.hitung.cari
-import id.nusago.storage.hitung.Tampilan
-import id.nusago.storage.hitung.tampilanDari
-import id.nusago.storage.hitung.ringkasFile
-import id.nusago.storage.hitung.HARI_SAMPAH
+import id.nusago.storage.hitung.*
+import id.nusago.storage.sistem.akarPenyimpanan
+import id.nusago.storage.sistem.bagikan
 import id.nusago.storage.sistem.bukaPengaturanAksesFile
 import id.nusago.storage.sistem.bukaPengaturanAksesPenggunaan
 import id.nusago.storage.ui.*
+import java.io.File
 
 private enum class Tab(val label: String, val ikon: ImageVector) {
-    RINGKASAN("Ringkasan", Icons.Outlined.PieChart),
-    FOLDER("Folder", Icons.Outlined.Folder),
-    FILE("File", Icons.Outlined.Description),
-    WHATSAPP("WhatsApp", Icons.AutoMirrored.Outlined.Chat),
+    BERANDA("Beranda", Icons.Outlined.Home),
+    JELAJAH("Jelajah", Icons.Outlined.Folder),
+    ANALISIS("Analisis", Icons.Outlined.PieChart),
     APLIKASI("Aplikasi", Icons.Outlined.Apps),
 }
 
-/** Halaman tambahan yang dibuka dari Ringkasan, menutupi tab. */
-private enum class Halaman(val judul: String) { SARAN("Saran bersih"), SAMPAH("Tempat sampah") }
+/** Halaman yang dibuka di atas tab, dengan tombol kembali. */
+private enum class Halaman(val judul: String) {
+    SARAN("Saran bersih"), SAMPAH("Tempat sampah"), CARI("Cari"), KATEGORI("Kategori")
+}
 
 class MainActivity : ComponentActivity() {
     private val vm: PenyimpananViewModel by viewModels()
@@ -61,28 +62,35 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
     val k by vm.keadaan.collectAsStateWithLifecycle()
     val ctx = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.periksaIzin() }
+    val akar = remember { akarPenyimpanan().absolutePath }
 
-    var tab by rememberSaveable { mutableStateOf(Tab.RINGKASAN) }
+    var tab by rememberSaveable { mutableStateOf(Tab.BERANDA) }
     var halaman by rememberSaveable { mutableStateOf<Halaman?>(null) }
-    var jalurFolder by rememberSaveable { mutableStateOf<String?>(null) }
+    var kategori by rememberSaveable { mutableStateOf(Kategori.FOTO) }
+    var jalurJelajah by rememberSaveable { mutableStateOf(akar) }
+    var jalurPeta by rememberSaveable { mutableStateOf<String?>(null) }
     var fileDipilih by remember { mutableStateOf<InfoFile?>(null) }
-    var penampil by remember { mutableStateOf<InfoFile?>(null) }
-    // Ketuk file: tampilkan di dalam aplikasi bila bisa, selain itu info file.
-    val ketukFile: (InfoFile) -> Unit = {
-        if (tampilanDari(it.nama) != Tampilan.LAIN) penampil = it else fileDipilih = it
-    }
+    var penampil by remember { mutableStateOf<Pair<InfoFile, List<InfoFile>?>?>(null) }
     var pilihan by remember { mutableStateOf<Map<String, InfoFile>>(emptyMap()) }
     var konfirmasi by remember { mutableStateOf<List<InfoFile>?>(null) }
+    var gantiNama by remember { mutableStateOf<InfoFile?>(null) }
+    var menuLain by remember { mutableStateOf(false) }
     val hasil = k.hasil
-    val folder = hasil?.let { h -> jalurFolder?.let { h.akar.cari(it) } ?: h.akar }
+    val peta = hasil?.let { h -> jalurPeta?.let { h.akar.cari(it) } ?: h.akar }
+
+    // Ketuk file: tampilkan di dalam aplikasi bila bisa, selain itu info file.
+    val bukaFile: (InfoFile, List<InfoFile>?) -> Unit = { f, daftar ->
+        if (tampilanDari(f.nama) != Tampilan.LAIN) penampil = f to daftar else fileDipilih = f
+    }
+    val ketukFile: (InfoFile) -> Unit = { bukaFile(it, null) }
+    val ketukDiDaftar: (InfoFile, List<InfoFile>) -> Unit = { f, d -> bukaFile(f, d) }
 
     val pemilih = Pemilih(
         pilihan,
         alih = { f -> pilihan = if (f.jalur in pilihan) pilihan - f.jalur else pilihan + (f.jalur to f) },
         tambah = { daftar -> pilihan = pilihan + daftar.associateBy { it.jalur } },
     )
-    // Pilihan dibuang bila pindah tab/halaman atau file sudah tidak ada di hasil pindai.
-    LaunchedEffect(tab, halaman) { pilihan = emptyMap() }
+    LaunchedEffect(tab, halaman, jalurJelajah) { pilihan = emptyMap() }
 
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(k.pesan) {
@@ -95,44 +103,97 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
         k.permintaan?.let { peluncur.launch(IntentSenderRequest.Builder(it.intent.intentSender).build()) }
     }
 
+    val dalamJelajah = halaman == null && tab == Tab.JELAJAH && jalurJelajah != akar
+    val dalamPeta = halaman == null && tab == Tab.ANALISIS && peta?.induk != null
     BackHandler(enabled = pilihan.isNotEmpty()) { pilihan = emptyMap() }
     BackHandler(enabled = pilihan.isEmpty() && halaman != null) { halaman = null }
-    BackHandler(enabled = pilihan.isEmpty() && halaman == null && tab == Tab.FOLDER && folder?.induk != null) {
-        jalurFolder = folder?.induk?.jalur
+    BackHandler(enabled = pilihan.isEmpty() && dalamJelajah) {
+        jalurJelajah = File(jalurJelajah).parent?.takeIf { it.startsWith(akar) } ?: akar
     }
-    BackHandler(
-        enabled = pilihan.isEmpty() && halaman == null && tab != Tab.RINGKASAN && !(tab == Tab.FOLDER && folder?.induk != null),
-    ) { tab = Tab.RINGKASAN }
+    BackHandler(enabled = pilihan.isEmpty() && dalamPeta) { jalurPeta = peta?.induk?.jalur }
+    BackHandler(enabled = pilihan.isEmpty() && halaman == null && !dalamJelajah && !dalamPeta && tab != Tab.BERANDA) {
+        tab = Tab.BERANDA
+    }
+
+    fun keJelajah(jalur: String) {
+        jalurJelajah = jalur
+        halaman = null
+        tab = Tab.JELAJAH
+    }
 
     Scaffold(
         topBar = {
-            if (pilihan.isNotEmpty()) {
-                TopAppBar(
-                    title = { Text("${pilihan.size} dipilih · ${id.nusago.storage.hitung.formatUkuran(pilihan.values.sumOf { it.ukuran })}") },
-                    navigationIcon = { IconButton(onClick = { pilihan = emptyMap() }) { Icon(Icons.Outlined.Close, "Batal pilih") } },
-                    actions = {
-                        IconButton(onClick = { konfirmasi = pilihan.values.toList() }, enabled = !k.sibuk) {
-                            Icon(Icons.Outlined.Delete, "Hapus")
-                        }
-                    },
-                    colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
-                )
-            } else {
-                TopAppBar(
-                    title = { Text(halaman?.judul ?: if (tab == Tab.RINGKASAN) "Storage Analyzer" else tab.label) },
-                    navigationIcon = {
-                        if (halaman != null) {
-                            IconButton(onClick = { halaman = null }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Kembali") }
-                        }
-                    },
-                    actions = {
-                        if (k.aksesFile && halaman == null) {
-                            IconButton(onClick = { halaman = Halaman.SAMPAH; vm.muatSampah() }) {
-                                Icon(Icons.Outlined.DeleteOutline, "Tempat sampah")
+            Column {
+                if (pilihan.isNotEmpty()) {
+                    val daftar = pilihan.values.toList()
+                    TopAppBar(
+                        title = { Text("${daftar.size} · ${formatUkuran(daftar.sumOf { it.ukuran })}") },
+                        navigationIcon = { IconButton(onClick = { pilihan = emptyMap() }) { Icon(Icons.Outlined.Close, "Batal pilih") } },
+                        actions = {
+                            IconButton(onClick = { vm.kePapan(daftar, false); pilihan = emptyMap(); keJelajah(jalurJelajah) }) {
+                                Icon(Icons.Outlined.ContentCopy, "Salin")
                             }
-                        }
-                    },
-                )
+                            IconButton(onClick = { vm.kePapan(daftar, true); pilihan = emptyMap(); keJelajah(jalurJelajah) }) {
+                                Icon(Icons.AutoMirrored.Outlined.DriveFileMove, "Pindahkan")
+                            }
+                            IconButton(onClick = { konfirmasi = daftar }, enabled = !k.sibuk) { Icon(Icons.Outlined.Delete, "Hapus") }
+                            Box {
+                                IconButton(onClick = { menuLain = true }) { Icon(Icons.Outlined.MoreVert, "Lainnya") }
+                                DropdownMenu(menuLain, { menuLain = false }) {
+                                    DropdownMenuItem(
+                                        text = { Text("Ganti nama") },
+                                        leadingIcon = { Icon(Icons.Outlined.Edit, null) },
+                                        enabled = daftar.size == 1,
+                                        onClick = { menuLain = false; gantiNama = daftar.single() },
+                                    )
+                                    DropdownMenuItem(
+                                        text = { Text("Bagikan") },
+                                        leadingIcon = { Icon(Icons.Outlined.Share, null) },
+                                        enabled = daftar.none { it.folder },
+                                        onClick = { menuLain = false; bagikan(ctx, daftar.map { File(it.jalur) }) },
+                                    )
+                                }
+                            }
+                        },
+                        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    )
+                } else {
+                    TopAppBar(
+                        title = {
+                            Text(
+                                when {
+                                    halaman == Halaman.KATEGORI -> kategori.label
+                                    halaman != null -> halaman!!.judul
+                                    tab == Tab.BERANDA -> "Files"
+                                    tab == Tab.JELAJAH -> if (jalurJelajah == akar) "Penyimpanan" else File(jalurJelajah).name
+                                    else -> tab.label
+                                },
+                                maxLines = 1,
+                            )
+                        },
+                        navigationIcon = {
+                            if (halaman != null) {
+                                IconButton(onClick = { halaman = null }) { Icon(Icons.AutoMirrored.Outlined.ArrowBack, "Kembali") }
+                            }
+                        },
+                        actions = {
+                            if (k.aksesFile && halaman != Halaman.CARI) {
+                                IconButton(onClick = { halaman = Halaman.CARI }) { Icon(Icons.Outlined.Search, "Cari") }
+                            }
+                            if (k.aksesFile && halaman != Halaman.SAMPAH) {
+                                IconButton(onClick = { halaman = Halaman.SAMPAH; vm.muatSampah() }) {
+                                    Icon(Icons.Outlined.DeleteOutline, "Tempat sampah")
+                                }
+                            }
+                        },
+                    )
+                }
+                k.proses?.let { p ->
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
+                        Text(p, style = MaterialTheme.typography.bodySmall)
+                        LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
+                    }
+                }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
@@ -142,7 +203,11 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     Tab.entries.forEach { t ->
                         NavigationBarItem(
                             selected = tab == t,
-                            onClick = { if (tab == t && t == Tab.FOLDER) jalurFolder = null else tab = t },
+                            onClick = {
+                                if (tab == t && t == Tab.JELAJAH) jalurJelajah = akar
+                                if (tab == t && t == Tab.ANALISIS) jalurPeta = null
+                                tab = t
+                            },
                             icon = { Icon(t.ikon, null) },
                             label = { Text(t.label, maxLines = 1) },
                         )
@@ -160,38 +225,57 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     onHapusPermanen = vm::hapusPermanen,
                     onKosongkan = vm::kosongkanSampah,
                 )
-                halaman == Halaman.SARAN && hasil != null -> LayarSaran(
-                    hasil, k.duplikat, pemilih,
+                halaman != null && hasil == null -> MenungguPindai(k)
+                halaman == Halaman.SARAN -> LayarSaran(
+                    hasil!!, k.duplikat, pemilih,
                     onCariDuplikat = vm::cariDuplikat,
                     onBatalDuplikat = vm::batalkanDuplikat,
                     onHapusFolder = vm::hapusFolder,
                     onFile = ketukFile,
                 )
-                tab == Tab.RINGKASAN || halaman == Halaman.SARAN -> LayarRingkasan(
+                halaman == Halaman.CARI -> LayarCari(hasil!!, pemilih, onFolder = ::keJelajah, onFile = ketukDiDaftar)
+                halaman == Halaman.KATEGORI -> LayarKategori(hasil!!, kategori, pemilih, ketukDiDaftar)
+                tab == Tab.BERANDA -> LayarRingkasan(
                     k,
-                    onPindai = vm::pindaiUlang,
+                    onPindai = { vm.pindaiUlang() },
                     onBatal = vm::batalkan,
                     onIzinAplikasi = { bukaPengaturanAksesPenggunaan(ctx) },
                     onSaran = { halaman = Halaman.SARAN },
                     onSampah = { halaman = Halaman.SAMPAH; vm.muatSampah() },
+                    onCari = { halaman = Halaman.CARI },
+                    onKategori = { kategori = it; halaman = Halaman.KATEGORI },
+                )
+                tab == Tab.JELAJAH -> LayarJelajah(
+                    akar, jalurJelajah, hasil, k.versiBerkas, pemilih, k.papan, k.sibuk,
+                    onMasuk = { jalurJelajah = it },
+                    onFile = ketukDiDaftar,
+                    onTempel = { vm.tempel(jalurJelajah) },
+                    onBatalPapan = vm::batalPapan,
+                    onFolderBaru = { vm.buatFolder(jalurJelajah, it) },
                 )
                 hasil == null -> MenungguPindai(k)
-                tab == Tab.FOLDER -> LayarFolder(folder!!, pemilih, onMasuk = { jalurFolder = it.jalur }, onFile = ketukFile)
-                tab == Tab.FILE -> LayarFile(hasil, pemilih, ketukFile)
-                tab == Tab.WHATSAPP -> LayarWhatsApp(hasil.whatsapp, pemilih, ketukFile)
+                tab == Tab.ANALISIS -> LayarAnalisis(hasil, peta!!, pemilih, onMasuk = { jalurPeta = it.jalur }, onFile = ketukFile)
                 tab == Tab.APLIKASI -> LayarAplikasi(
                     k.aksesPenggunaan, k.membacaAplikasi, k.aplikasi, hasil.mediaPerPaket,
                     onIzin = { bukaPengaturanAksesPenggunaan(ctx) },
                 )
             }
-            if (k.sibuk) LinearProgressIndicator(Modifier.fillMaxWidth())
         }
     }
     fileDipilih?.let { f -> DialogFile(f, onTutup = { fileDipilih = null }, onHapus = { konfirmasi = listOf(it); fileDipilih = null }) }
-    penampil?.let { f ->
+    penampil?.let { (f, daftar) ->
         Surface(Modifier.fillMaxSize()) {
-            LayarPenampil(f, onTutup = { penampil = null }, onHapus = { konfirmasi = listOf(it) })
+            LayarPenampil(f, onTutup = { penampil = null }, onHapus = { konfirmasi = listOf(it) }, daftar = daftar)
         }
+    }
+    gantiNama?.let { f ->
+        DialogNama(
+            judul = "Ganti nama",
+            awal = f.nama,
+            tombol = "Simpan",
+            onBatal = { gantiNama = null },
+            onOk = { vm.gantiNama(f, it); gantiNama = null; pilihan = emptyMap() },
+        )
     }
     konfirmasi?.let { daftar ->
         AlertDialog(
@@ -207,8 +291,8 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                 TextButton(onClick = {
                     vm.hapus(daftar)
                     konfirmasi = null
-                    if (penampil != null) penampil = null
                     pilihan = emptyMap()
+                    penampil = null
                 }) { Text("Pindahkan") }
             },
             dismissButton = { TextButton(onClick = { konfirmasi = null }) { Text("Batal") } },
@@ -220,7 +304,7 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
 private fun MenungguPindai(k: Keadaan) {
     val s = k.status
     PesanKosong(
-        if (s is StatusPindai.Memindai) "Sedang memindai… ${id.nusago.storage.hitung.formatAngka(s.jumlahFile.toLong())} file"
-        else "Belum ada hasil pindai. Buka Ringkasan untuk memindai.",
+        if (s is StatusPindai.Memindai) "Sedang memindai… ${formatAngka(s.jumlahFile.toLong())} file"
+        else "Belum ada hasil pindai. Buka Beranda untuk memindai.",
     )
 }

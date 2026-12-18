@@ -10,6 +10,7 @@ import id.nusago.storage.sistem.*
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -36,6 +37,8 @@ data class Permintaan(
     val diminta: Int = 0,
     val jumlah: Int = 0,
 )
+
+data class Papan(val file: List<InfoFile>, val pindah: Boolean)
 
 enum class JenisPermintaan { KE_SAMPAH, PULIHKAN, HAPUS_PERMANEN }
 
@@ -65,11 +68,19 @@ data class Keadaan(
     val sibuk: Boolean = false,
     /** Pesan singkat untuk ditampilkan sekali (snackbar). */
     val pesan: String? = null,
+    /** Hasil pindai terakhir; tetap dipakai selama pemindaian ulang berjalan. */
+    val hasilTerakhir: HasilPindai? = null,
+    /** File yang sedang disalin/dipindah, menunggu ditempel di folder tujuan. */
+    val papan: Papan? = null,
+    /** Naik setiap ada file yang berubah, agar penjelajah membaca ulang folder. */
+    val versiBerkas: Int = 0,
+    /** Keterangan pekerjaan yang sedang berjalan (mis. "Menyalin 1,2 GB…"). */
+    val proses: String? = null,
 ) {
     /** Ukuran tempat sampah: dari daftar sampah bila sudah dimuat, bila belum dari hasil pindai. */
     val ukuranSampah: Long get() = sampah?.ukuran ?: (hasil?.sampahMedia ?: 0)
 
-    val hasil: HasilPindai? get() = (status as? StatusPindai.Selesai)?.hasil
+    val hasil: HasilPindai? get() = (status as? StatusPindai.Selesai)?.hasil ?: hasilTerakhir
 }
 
 class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
@@ -100,7 +111,8 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         else if (penggunaan && !sebelum.aksesPenggunaan && sebelum.hasil != null) muatAplikasi(simpan = true)
     }
 
-    fun pindaiUlang() {
+    /** [diam] = pembaruan setelah file berubah: tidak dicatat di riwayat dan hasil lama tetap tampil. */
+    fun pindaiUlang(diam: Boolean = false) {
         if (tugas?.isActive == true) return
         val ctx = getApplication<Application>()
         val sebelumnya = _keadaan.value.status.takeIf { it is StatusPindai.Selesai } ?: StatusPindai.Belum
@@ -118,8 +130,10 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                         dibatalkan = { !isActive },
                     )
                 }
-                _keadaan.update { it.copy(status = StatusPindai.Selesai(hasil), duplikat = StatusDuplikat.Belum) }
-                muatAplikasi(simpan = true)
+                _keadaan.update {
+                    it.copy(status = StatusPindai.Selesai(hasil), hasilTerakhir = hasil, duplikat = StatusDuplikat.Belum)
+                }
+                muatAplikasi(simpan = !diam)
             } catch (e: CancellationException) {
                 // Dibatalkan: hasil pindai sebelumnya (bila ada) tetap dipakai.
                 _keadaan.update { it.copy(status = sebelumnya) }
@@ -131,6 +145,17 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+
+    /** Memindai ulang diam-diam setelah file disalin, dipindah, diganti nama, atau dihapus. */
+    fun segarkan() {
+        viewModelScope.launch {
+            tugas?.cancelAndJoin()
+            pindaiUlang(diam = true)
+        }
+    }
+
+    private fun gantiHasil(k: Keadaan, h: HasilPindai): Keadaan =
+        k.copy(status = if (k.status is StatusPindai.Selesai) StatusPindai.Selesai(h) else k.status, hasilTerakhir = h)
 
     fun batalkan() {
         tugas?.cancel()
@@ -177,7 +202,7 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
             val dup = (k.duplikat as? StatusDuplikat.Selesai)?.let { d ->
                 StatusDuplikat.Selesai(d.kelompok.map { Duplikat(it.file.filter { f -> f.jalur !in jalur }) }.filter { it.file.size >= 2 })
             } ?: k.duplikat
-            k.copy(status = StatusPindai.Selesai(hasil.tanpa(hilang)), duplikat = dup)
+            gantiHasil(k, hasil.tanpa(hilang)).copy(duplikat = dup, versiBerkas = k.versiBerkas + 1)
         }
     }
 
@@ -205,7 +230,13 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                     val uri = uriMedia(ctx, file.map { it.jalur })
                     uri to sampahAplikasi.pindahkan(file.filter { it.jalur !in uri })
                 }
-                terapkanHilang(pindah)
+                // Folder: ukuran semua isinya berubah, jadi dipindai ulang.
+                if (pindah.any { it.folder }) {
+                    _keadaan.update { it.copy(versiBerkas = it.versiBerkas + 1) }
+                    segarkan()
+                } else {
+                    terapkanHilang(pindah)
+                }
                 val media = file.filter { it.jalur in uri }
                 if (media.isNotEmpty()) {
                     val intent = mintaSampahMedia(ctx, media.map { uri.getValue(it.jalur) }, true)
@@ -302,7 +333,7 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     fun hapusFolder(folder: List<Folder>) {
         viewModelScope.launch {
             val terhapus = withContext(Dispatchers.IO) { folder.filter { hapusFolderKosong(it.jalur) } }
-            _keadaan.update { k -> k.hasil?.let { k.copy(status = StatusPindai.Selesai(it.tanpaFolder(terhapus))) } ?: k }
+            _keadaan.update { k -> k.hasil?.let { gantiHasil(k, it.tanpaFolder(terhapus)).copy(versiBerkas = k.versiBerkas + 1) } ?: k }
             pesan("${terhapus.size} folder kosong dihapus" + if (terhapus.size < folder.size) ", ${folder.size - terhapus.size} ternyata berisi file" else "")
         }
     }
@@ -340,5 +371,76 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
 
     fun batalkanDuplikat() {
         tugasDuplikat?.cancel()
+    }
+
+    // ---------- Operasi file (penjelajah) ----------
+
+    fun kePapan(file: List<InfoFile>, pindah: Boolean) = _keadaan.update { it.copy(papan = Papan(file, pindah)) }
+
+    fun batalPapan() = _keadaan.update { it.copy(papan = null) }
+
+    /** Menjalankan pekerjaan file di latar, lalu memberi pesan dan memindai ulang diam-diam. */
+    private fun kerjakan(proses: String, kerja: suspend () -> String) {
+        if (_keadaan.value.sibuk) return
+        viewModelScope.launch {
+            _keadaan.update { it.copy(sibuk = true, proses = proses) }
+            val teks = try {
+                kerja()
+            } catch (e: Exception) {
+                e.message ?: e.javaClass.simpleName
+            } finally {
+                _keadaan.update { it.copy(sibuk = false, proses = null, versiBerkas = it.versiBerkas + 1) }
+            }
+            pesan(teks)
+            segarkan()
+        }
+    }
+
+    fun tempel(tujuan: String) {
+        val papan = _keadaan.value.papan ?: return
+        val ctx = getApplication<Application>()
+        val total = papan.file.sumOf { it.ukuran }
+        val kata = if (papan.pindah) "Memindah" else "Menyalin"
+        kerjakan("$kata ${ringkasFile(papan.file)}…") {
+            val hasil = withContext(Dispatchers.IO) {
+                var terakhir = 0L
+                val p = Pemindah(ctx, kemajuan = { n ->
+                    if (n - terakhir > 20_000_000) {
+                        terakhir = n
+                        _keadaan.update { it.copy(proses = "$kata ${formatUkuran(n)} dari ${formatUkuran(total)}…") }
+                    }
+                })
+                val gagal = mutableListOf<String>()
+                var berhasil = 0
+                for (f in papan.file) {
+                    try {
+                        p.jalankan(File(f.jalur), File(tujuan), papan.pindah)
+                        berhasil++
+                    } catch (e: Exception) {
+                        gagal += e.message ?: f.nama
+                    }
+                }
+                p.beriTahuMedia()
+                berhasil to gagal
+            }
+            _keadaan.update { it.copy(papan = null) }
+            val (berhasil, gagal) = hasil
+            "$berhasil item ${if (papan.pindah) "dipindah" else "disalin"}" + if (gagal.isNotEmpty()) ". Gagal: ${gagal.first()}" else ""
+        }
+    }
+
+    fun gantiNama(f: InfoFile, nama: String) {
+        val ctx = getApplication<Application>()
+        kerjakan("Mengganti nama…") {
+            withContext(Dispatchers.IO) { gantiNama(ctx, File(f.jalur), nama) }
+            "Nama diganti menjadi $nama"
+        }
+    }
+
+    fun buatFolder(induk: String, nama: String) {
+        kerjakan("Membuat folder…") {
+            withContext(Dispatchers.IO) { buatFolder(File(induk), nama) }
+            "Folder $nama dibuat"
+        }
     }
 }

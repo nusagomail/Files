@@ -26,6 +26,8 @@ data class InfoFile(
     val ukuran: Long,
     val diubah: Long,
     val jenis: Jenis,
+    /** True untuk folder (dipilih di penjelajah). Ukurannya dari hasil pindai. */
+    val folder: Boolean = false,
 )
 
 data class RingkasanWa(
@@ -59,6 +61,8 @@ data class HasilPindai(
     val ukuranSama: List<List<InfoFile>> = emptyList(),
     /** File media yang sudah ada di tempat sampah Android (nama berawalan ".trashed-"). */
     val sampahMedia: Long = 0,
+    /** Semua file, terbaru dulu (bahan kategori dan pencarian). */
+    val semua: List<InfoFile> = emptyList(),
 ) {
     val total: Long get() = akar.ukuran
 }
@@ -105,6 +109,7 @@ fun pindai(
     val apk = mutableListOf<InfoFile>()
     val status = mutableListOf<InfoFile>()
     val perUkuran = HashMap<Long, MutableList<InfoFile>>()
+    val semua = ArrayList<InfoFile>()
     var sampahMedia = 0L
     val tidakTerbaca = mutableListOf<String>()
     var jumlahFile = 0
@@ -151,6 +156,7 @@ fun pindai(
             jumlahFile++
             val info = InfoFile(f.absolutePath, f.name, ukuran, f.lastModified(), jenis)
             terbesar.tambah(info)
+            semua += info
             if (info.diubah in 1 until aturan.batasLama) lama.tambah(info)
             kenaliWa(rel)?.let { wa ->
                 waUkuran[wa.kategori.ordinal] += ukuran
@@ -189,6 +195,7 @@ fun pindai(
         statusWa = status.sortedByDescending { it.ukuran },
         ukuranSama = perUkuran.values.filter { it.size >= 2 }.sortedByDescending { it.first().ukuran },
         sampahMedia = sampahMedia,
+        semua = semua.sortedByDescending { it.diubah },
     )
 }
 

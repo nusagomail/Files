@@ -4,7 +4,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
@@ -22,10 +27,25 @@ fun LayarRingkasan(
     onIzinAplikasi: () -> Unit,
     onSaran: () -> Unit = {},
     onSampah: () -> Unit = {},
+    onCari: () -> Unit = {},
+    onKategori: (Kategori) -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         val memori = k.memori
         val hasil = k.hasil
+        Surface(
+            onClick = onCari,
+            shape = MaterialTheme.shapes.extraLarge,
+            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        ) {
+            Row(Modifier.padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Outlined.Search, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Spacer(Modifier.width(12.dp))
+                Text("Cari file dan folder", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+
         if (memori != null) {
             Kartu {
                 Text("Penyimpanan internal", style = MaterialTheme.typography.titleMedium)
@@ -70,6 +90,11 @@ fun LayarRingkasan(
         }
 
         if (hasil != null) {
+            JudulBagian("Kategori")
+            KisiKategori(hasil, onKategori)
+        }
+
+        if (hasil != null) {
             Kartu {
                 Text(
                     "${formatAngka(hasil.jumlahFile.toLong())} file di ${formatAngka(hasil.jumlahFolder.toLong())} folder",
@@ -92,8 +117,8 @@ fun LayarRingkasan(
                 Text("Bersihkan", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    "Lihat file duplikat, APK, status WhatsApp, dan folder kosong. Tekan lama file di tab File, Folder, " +
-                        "atau WhatsApp untuk memilih lalu menghapusnya. Semua masuk tempat sampah dulu.",
+                    "Lihat file duplikat, APK, status WhatsApp, dan folder kosong. Di mana pun, tekan lama file " +
+                        "untuk memilih lalu menghapus, menyalin, atau memindahkannya. Yang dihapus masuk tempat sampah dulu.",
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(8.dp))
@@ -188,6 +213,48 @@ private fun BarisSelisih(label: String, selisih: Long, tebal: Boolean = false) {
     }
 }
 
+/** Pintasan kategori 3×2: ikon berwarna jenis file, jumlah, dan ukuran. */
+@Composable
+private fun KisiKategori(hasil: HasilPindai, onKategori: (Kategori) -> Unit) {
+    val unduhan = remember(hasil) { hasil.akar.cari(hasil.akar.jalur.trimEnd('/') + "/Download") }
+    Column(Modifier.padding(horizontal = 12.dp, vertical = 4.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Kategori.entries.chunked(3).forEach { baris ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                baris.forEach { kat ->
+                    val j = kat.jenis
+                    val jumlah = if (j != null) hasil.jumlahPerJenis[j] ?: 0 else unduhan?.jumlahFile ?: 0
+                    val ukuran = if (j != null) hasil.ukuranPerJenis[j] ?: 0 else unduhan?.ukuran ?: 0
+                    val warna = warnaKategori(j?.ordinal ?: Jenis.LAINNYA.ordinal)
+                    Surface(
+                        onClick = { onKategori(kat) },
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surfaceContainer,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Column(Modifier.padding(12.dp)) {
+                            Box(
+                                Modifier.size(36.dp).background(warna.copy(alpha = 0.16f), MaterialTheme.shapes.medium),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(if (j != null) ikonJenis(j) else Icons.Outlined.Download, null, tint = warna)
+                            }
+                            Spacer(Modifier.height(8.dp))
+                            Text(kat.label, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text(
+                                "${formatAngka(jumlah.toLong())} · ${formatUkuran(ukuran)}",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun Asumsi() {
     Column(Modifier.padding(horizontal = 24.dp, vertical = 16.dp)) {
@@ -217,7 +284,7 @@ fun LayarIzin(onIzin: () -> Unit) {
         Text("Izinkan akses semua file", style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.height(12.dp))
         Text(
-            "Storage Analyzer perlu membaca daftar file dan ukurannya untuk menghitung apa yang memenuhi penyimpanan. " +
+            "Files perlu akses ke semua file untuk menampilkan, memindahkan, dan menghitung isi penyimpanan. " +
                 "Semua dihitung di HP ini; tidak ada file yang diunggah atau dikirim ke mana pun.",
             style = MaterialTheme.typography.bodyLarge,
         )

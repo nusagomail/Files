@@ -71,6 +71,8 @@ class TampilanTest {
 
     private fun potret(nama: String, isi: @Composable () -> Unit) {
         compose.setContent { TemaAplikasi { Surface { isi() } } }
+        compose.mainClock.advanceTimeBy(2_000)
+        compose.waitForIdle()
         compose.onRoot().captureRoboImage("build/outputs/roborazzi/$nama.png")
     }
 
@@ -201,5 +203,30 @@ class TampilanTest {
             .putInt(16_000).putInt(32_000).putShort(2).putShort(16).put("data".toByteArray()).putInt(data)
         f.writeBytes(h.array() + ByteArray(data))
         potret("12-penampil-audio") { LayarPenampil(infoDari(f), {}, {}, daftar = listOf(infoDari(f))) }
+    }
+
+    @Test fun jelajah() {
+        val h = contoh()
+        potret("13-jelajah") {
+            LayarJelajah(h.akar.jalur, h.akar.jalur, h, 0, Pemilih.KOSONG, null, false, {}, { _, _ -> }, {}, {}, {})
+        }
+    }
+
+    @Test fun jelajahTempel() {
+        val h = contoh()
+        val papan = Papan(h.terbesar.take(2), pindah = true)
+        potret("14-jelajah-tempel") {
+            LayarJelajah(h.akar.jalur, h.akar.jalur + "/Download", h, 0, Pemilih.KOSONG, papan, false, {}, { _, _ -> }, {}, {}, {})
+        }
+    }
+
+    @Test fun kategoriDokumen() {
+        val h = contoh()
+        potret("15-kategori-dokumen") { LayarKategori(h, Kategori.DOKUMEN, Pemilih.KOSONG) { _, _ -> } }
+    }
+
+    @Test fun cariFile() {
+        val h = contoh()
+        potret("16-analisis") { LayarAnalisis(h, h.akar, Pemilih.KOSONG, {}, {}) }
     }
 }
