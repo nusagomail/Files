@@ -119,7 +119,7 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         tugas = viewModelScope.launch {
             _keadaan.update { it.copy(status = StatusPindai.Memindai(0, ""), memori = bacaMemori(ctx)) }
             try {
-                val setahunLalu = System.currentTimeMillis() - 365L * 24 * 3600 * 1000
+                val setahunLalu = System.currentTimeMillis() - SETAHUN
                 val hasil = withContext(Dispatchers.IO) {
                     pindai(
                         akarPenyimpanan(),

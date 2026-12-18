@@ -34,4 +34,19 @@ class KategoriTest {
         assertEquals(listOf(true, false), r.map { it.folder })
         assertEquals(emptyList<InfoFile>(), cari(h, "  "))
     }
+
+    @Test fun terbesarPerJenisTidakTerpotongJenisLain() {
+        val akar = tmp.newFolder("1")
+        fun buat(j: String, n: Int, ubah: Long) =
+            File(akar, j).apply { parentFile!!.mkdirs(); writeBytes(ByteArray(n)); setLastModified(ubah) }
+        val sekarang = System.currentTimeMillis()
+        buat("Movies/a.mp4", 5000, sekarang)
+        buat("Movies/b.mp4", 4000, sekarang)
+        buat("DCIM/baru.jpg", 100, sekarang)
+        buat("DCIM/lama.jpg", 50, sekarang - 2 * SETAHUN)
+        val h = pindai(akar, AturanPindai(batasLama = sekarang - SETAHUN, batasTerbesar = 2))
+        assertEquals(listOf("a.mp4", "b.mp4"), fileTerbesar(h, null, lama = false).map { it.nama })
+        assertEquals(listOf("baru.jpg", "lama.jpg"), fileTerbesar(h, Jenis.FOTO, lama = false).map { it.nama })
+        assertEquals(listOf("lama.jpg"), fileTerbesar(h, Jenis.FOTO, lama = true).map { it.nama })
+    }
 }

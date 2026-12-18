@@ -19,8 +19,7 @@ import id.nusago.storage.sistem.bukaFile
 fun LayarFile(hasil: HasilPindai, pemilih: Pemilih, onFile: (InfoFile) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var saring by rememberSaveable { mutableStateOf<Jenis?>(null) }
-    val sumber = if (tab == 0) hasil.terbesar else hasil.lama
-    val daftar = remember(sumber, saring) { sumber.filter { saring == null || it.jenis == saring } }
+    val daftar = remember(hasil, tab, saring) { fileTerbesar(hasil, saring, lama = tab == 1) }
     val maks = daftar.firstOrNull()?.ukuran ?: 0
 
     Column(Modifier.fillMaxSize()) {
