@@ -14,6 +14,9 @@ class Folder(val nama: String, val jalur: String, val induk: Folder?) {
         internal set
     var jumlahFileLangsung: Int = 0
         internal set
+    /** False bila isi folder tidak bisa dibaca (jangan dianggap kosong). */
+    var terbaca: Boolean = true
+        internal set
     val anak: MutableList<Folder> = mutableListOf()
 }
 
@@ -34,7 +37,7 @@ data class RingkasanWa(
     val total: Long get() = ukuran.values.sum()
 }
 
-class HasilPindai(
+data class HasilPindai(
     val akar: Folder,
     val ukuranPerJenis: Map<Jenis, Long>,
     val jumlahPerJenis: Map<Jenis, Int>,
@@ -48,9 +51,25 @@ class HasilPindai(
     /** Folder yang tidak bisa dibuka (relatif terhadap akar). */
     val tidakTerbaca: List<String>,
     val selesai: Long,
+    /** Semua file APK (bahan saran bersih). */
+    val apk: List<InfoFile> = emptyList(),
+    /** Status WhatsApp yang tersimpan di folder .Statuses. */
+    val statusWa: List<InfoFile> = emptyList(),
+    /** Kelompok file berukuran sama persis (calon duplikat, belum dibandingkan isinya). */
+    val ukuranSama: List<List<InfoFile>> = emptyList(),
+    /** File media yang sudah ada di tempat sampah Android (nama berawalan ".trashed-"). */
+    val sampahMedia: Long = 0,
 ) {
     val total: Long get() = akar.ukuran
 }
+
+/** Folder sampah milik aplikasi ini, relatif terhadap akar penyimpanan. Tidak ikut dipindai. */
+const val FOLDER_APLIKASI = ".StorageAnalyzer"
+
+/** Calon duplikat hanya file sebesar ini ke atas; file kecil tidak sepadan dengan waktu membandingkannya. */
+const val MIN_DUPLIKAT = 100_000L
+
+private val EKSTENSI_APK = setOf("apk", "apks", "xapk", "apkm")
 
 data class AturanPindai(
     /** File yang terakhir diubah sebelum waktu ini masuk daftar "lama". */
@@ -59,11 +78,12 @@ data class AturanPindai(
     val batasLamaJumlah: Int = 300,
     val batasWa: Int = 200,
     /** Folder yang tidak dipindai, relatif terhadap akar (Android/data dan Android/obb tertutup sejak Android 11). */
-    val lewati: Set<String> = setOf("Android/data", "Android/obb"),
+    val lewati: Set<String> = setOf("Android/data", "Android/obb", FOLDER_APLIKASI),
 )
 
 /**
  * Memindai semua file di bawah [akar]. Tautan simbolik tidak diikuti.
+ * File di tempat sampah Android (".trashed-...") hanya dijumlahkan ke [HasilPindai.sampahMedia].
  * [kemajuan] dipanggil setiap 500 file dengan jumlah file dan folder yang sedang dibaca.
  */
 fun pindai(
@@ -82,6 +102,10 @@ fun pindai(
     val waTerkirim = LongArray(KategoriWa.entries.size)
     val waTerbesar = Teratas<InfoFile>(aturan.batasWa) { it.ukuran }
     val media = HashMap<String, Long>()
+    val apk = mutableListOf<InfoFile>()
+    val status = mutableListOf<InfoFile>()
+    val perUkuran = HashMap<Long, MutableList<InfoFile>>()
+    var sampahMedia = 0L
     val tidakTerbaca = mutableListOf<String>()
     var jumlahFile = 0
     var jumlahFolder = 0
@@ -101,6 +125,7 @@ fun pindai(
         val isi = dir.listFiles()
         if (isi == null) {
             tidakTerbaca += relatif(dir)
+            node.terbaca = false
             continue
         }
         for (f in isi) {
@@ -114,6 +139,10 @@ fun pindai(
                 continue
             }
             val ukuran = f.length()
+            if (f.name.startsWith(".trashed-")) {
+                sampahMedia += ukuran
+                continue
+            }
             val jenis = jenisDari(f.name)
             ukuranJenis[jenis.ordinal] += ukuran
             jumlahJenis[jenis.ordinal]++
@@ -128,8 +157,11 @@ fun pindai(
                 waJumlah[wa.kategori.ordinal]++
                 if (wa.terkirim) waTerkirim[wa.kategori.ordinal] += ukuran
                 waTerbesar.tambah(info)
+                if (wa.kategori == KategoriWa.STATUS && f.name != ".nomedia") status += info
             }
             paketMedia(rel)?.let { media.merge(it, ukuran, Long::plus) }
+            if (ekstensi(f.name) in EKSTENSI_APK) apk += info
+            if (ukuran >= MIN_DUPLIKAT) perUkuran.getOrPut(ukuran) { mutableListOf() } += info
             if (jumlahFile % 500 == 0) kemajuan(jumlahFile, rel.substringBeforeLast('/', ""))
         }
     }
@@ -153,6 +185,10 @@ fun pindai(
         jumlahFolder = jumlahFolder,
         tidakTerbaca = tidakTerbaca,
         selesai = sekarang(),
+        apk = apk.sortedByDescending { it.ukuran },
+        statusWa = status.sortedByDescending { it.ukuran },
+        ukuranSama = perUkuran.values.filter { it.size >= 2 }.sortedByDescending { it.first().ukuran },
+        sampahMedia = sampahMedia,
     )
 }
 
@@ -185,3 +221,6 @@ fun Folder.cari(jalur: String): Folder? {
 
 /** Rantai folder dari akar sampai folder ini. */
 fun Folder.rantai(): List<Folder> = generateSequence(this) { it.induk }.toList().asReversed()
+
+/** Jalur relatif terhadap akar pohon ("" untuk akar). */
+fun Folder.relatif(): String = rantai().drop(1).joinToString("/") { it.nama }

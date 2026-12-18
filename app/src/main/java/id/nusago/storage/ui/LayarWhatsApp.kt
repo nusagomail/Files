@@ -11,7 +11,7 @@ import androidx.compose.ui.unit.dp
 import id.nusago.storage.hitung.*
 
 @Composable
-fun LayarWhatsApp(wa: RingkasanWa, onFile: (InfoFile) -> Unit) {
+fun LayarWhatsApp(wa: RingkasanWa, pemilih: Pemilih, onFile: (InfoFile) -> Unit) {
     if (wa.total == 0L) {
         PesanKosong("Tidak ada folder media WhatsApp di HP ini.")
         return
@@ -51,6 +51,6 @@ fun LayarWhatsApp(wa: RingkasanWa, onFile: (InfoFile) -> Unit) {
             )
         }
         item { JudulBagian("File WhatsApp terbesar") }
-        items(wa.terbesar, key = { it.jalur }) { f -> BarisFile(f, maksFile, onFile) }
+        items(wa.terbesar, key = { it.jalur }) { f -> BarisFile(f, maksFile, onFile, pemilih) }
     }
 }

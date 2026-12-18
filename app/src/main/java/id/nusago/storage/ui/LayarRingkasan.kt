@@ -20,6 +20,8 @@ fun LayarRingkasan(
     onPindai: () -> Unit,
     onBatal: () -> Unit,
     onIzinAplikasi: () -> Unit,
+    onSaran: () -> Unit = {},
+    onSampah: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         val memori = k.memori
@@ -40,7 +42,7 @@ fun LayarRingkasan(
                 )
                 Spacer(Modifier.height(16.dp))
                 val aplikasi = if (hasil != null) k.aplikasi?.let { totalAplikasi(it, hasil.mediaPerPaket) } else null
-                val bagian = if (hasil != null) pembagian(memori.terpakai, hasil.ukuranPerJenis, aplikasi) else emptyList()
+                val bagian = if (hasil != null) pembagian(memori.terpakai, hasil.ukuranPerJenis, aplikasi, k.ukuranSampah) else emptyList()
                 BarPenyimpanan(bagian, memori.total)
                 Spacer(Modifier.height(8.dp))
                 when (val s = k.status) {
@@ -53,6 +55,7 @@ fun LayarRingkasan(
                         "Aplikasi" -> "Termasuk data dan cache, tanpa media yang sudah terhitung sebagai file"
                         "Sistem & lainnya" -> "Android, file sementara, dan data yang tidak bisa dibaca aplikasi"
                         "Aplikasi & sistem" -> "Beri izin akses penggunaan untuk memisahkan aplikasi"
+                        LABEL_SAMPAH -> "Masih memakan ruang sampai dikosongkan atau lewat $HARI_SAMPAH hari"
                         else -> null
                     }
                     BarisLegenda(warnaKategori(b.warna), b.label, b.ukuran, memori.total, catatan)
@@ -82,6 +85,23 @@ fun LayarRingkasan(
             }
         } else if (k.status is StatusPindai.Belum || k.status is StatusPindai.Gagal) {
             Kartu { Button(onClick = onPindai) { Text("Pindai penyimpanan") } }
+        }
+
+        if (hasil != null) {
+            Kartu {
+                Text("Bersihkan", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "Lihat file duplikat, APK, status WhatsApp, dan folder kosong. Tekan lama file di tab File, Folder, " +
+                        "atau WhatsApp untuk memilih lalu menghapusnya. Semua masuk tempat sampah dulu.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onSaran) { Text("Saran bersih") }
+                    OutlinedButton(onClick = onSampah) { Text("Sampah · ${formatUkuran(k.ukuranSampah)}") }
+                }
+            }
         }
 
         if (hasil != null && !k.aksesPenggunaan) {
@@ -178,6 +198,8 @@ private fun Asumsi() {
             "Folder Android/data dan Android/obb ditutup Android sejak versi 11, jadi isinya tidak dipindai; ukurannya ikut di data aplikasi pemiliknya.",
             "Media di Android/media (mis. WhatsApp) dihitung sebagai file dan dikurangkan dari data aplikasinya agar tidak terhitung dua kali.",
             "\"File lama\" = tidak diubah lebih dari 1 tahun.",
+            "Tempat sampah: foto, video, dan audio masuk tempat sampah Android; file lain dipindah ke folder .StorageAnalyzer. Keduanya dihapus permanen setelah $HARI_SAMPAH hari dan tetap memakan ruang sampai saat itu. Isinya tidak dihitung di jenis file, folder, atau WhatsApp.",
+            "Duplikat = isi file sama persis (dibandingkan dengan SHA-256), minimal ${formatUkuran(MIN_DUPLIKAT)}. Yang disarankan disimpan adalah file paling lama.",
             "Semua dihitung di HP. Tidak ada file atau daftar file yang dikirim ke mana pun.",
         )
         teks.forEach {

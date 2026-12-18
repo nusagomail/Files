@@ -29,14 +29,16 @@ fun totalAplikasi(daftar: List<UkuranAplikasi>, mediaPerPaket: Map<String, Long>
 
 /**
  * Membagi ruang terpakai menjadi jenis file, aplikasi, dan sistem.
+ * [sampah] = isi tempat sampah (aplikasi ini dan Android) yang masih memakan ruang.
  * Tanpa izin akses penggunaan ([aplikasi] null), aplikasi dan sistem digabung.
  * Sisa yang tidak terhitung (sistem Android, file aplikasi lain yang tidak terbaca) masuk "Sistem & lainnya";
  * bila hasil pindai lebih besar dari terpakai (selisih pembulatan blok), sisa dianggap 0.
  */
-fun pembagian(terpakai: Long, perJenis: Map<Jenis, Long>, aplikasi: Long?): List<Bagian> {
+fun pembagian(terpakai: Long, perJenis: Map<Jenis, Long>, aplikasi: Long?, sampah: Long = 0): List<Bagian> {
     val hasil = mutableListOf<Bagian>()
     Jenis.entries.forEachIndexed { i, j -> hasil += Bagian(j.label, perJenis[j] ?: 0, i) }
-    val file = perJenis.values.sum()
+    hasil += Bagian(LABEL_SAMPAH, sampah, Jenis.entries.size + 1)
+    val file = perJenis.values.sum() + sampah
     if (aplikasi != null) {
         hasil += Bagian("Aplikasi", aplikasi, Jenis.entries.size)
         hasil += Bagian("Sistem & lainnya", (terpakai - file - aplikasi).coerceAtLeast(0), -1)
@@ -45,3 +47,5 @@ fun pembagian(terpakai: Long, perJenis: Map<Jenis, Long>, aplikasi: Long?): List
     }
     return hasil
 }
+
+const val LABEL_SAMPAH = "Tempat sampah"

@@ -11,10 +11,13 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 - **Tahap 1 (selesai): hanya melihat.** Ringkasan (bar penyimpanan per jenis + aplikasi + sistem, perubahan sejak
   pindai sebelumnya), Folder (treemap + daftar), File (terbesar, lama > 1 tahun, saring per jenis), WhatsApp (per
   kategori, terkirim, file terbesar), Aplikasi (aplikasi/data/cache, ketuk membuka pengaturan aplikasi).
-- **Tahap 2 (belum): membersihkan, hapus ke tempat sampah.** Media lewat tempat sampah bawaan Android
-  (`MediaStore.createTrashRequest`, 30 hari, bisa dipulihkan); file selain media ke folder sampah aplikasi dengan aturan
-  30 hari yang sama. Setiap hapus dikonfirmasi dengan jumlah file dan total ukuran. Saran bersih: duplikat (dibandingkan
-  isinya), APK lama di Download, folder kosong, file sementara.
+- **Tahap 2 (selesai 2026-12-18): membersihkan, hapus ke tempat sampah.** Tekan lama file di File, Folder, atau
+  WhatsApp untuk memilih, lalu hapus; selalu dikonfirmasi dengan jumlah file dan total ukuran. Foto, video, dan audio
+  lewat tempat sampah bawaan Android (`MediaStore.createTrashRequest`, Android ikut meminta konfirmasi, 30 hari);
+  file lain dipindah ke folder `.StorageAnalyzer/sampah` (tidak dipindai) dengan aturan 30 hari yang sama, dibersihkan
+  saat aplikasi dibuka. Menu Tempat sampah: pulihkan, hapus permanen, kosongkan. Saran bersih: duplikat (SHA-256 isi
+  file, minimal 100 KB, yang disimpan file paling lama), APK, status WhatsApp tersimpan, folder kosong (langsung
+  dihapus, menolak bila ternyata ada file). Ide "file sementara" tidak dibuat (tidak bisa dikenali dengan pasti).
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -40,14 +43,17 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Jenis file per ekstensi | `hitung/Jenis.kt` |
 | Pemindaian, pohon folder, file terbesar/lama | `hitung/Pemindai.kt`, `hitung/Teratas.kt` |
 | Kategori media WhatsApp | `hitung/WhatsApp.kt` |
-| Pembagian bar (jenis, aplikasi, sistem), hitung ganda media | `hitung/Pembagian.kt` |
+| Pembagian bar (jenis, aplikasi, sistem, tempat sampah), hitung ganda media | `hitung/Pembagian.kt` |
+| Saran bersih (duplikat, folder kosong), mengurangi hasil pindai setelah hapus | `hitung/Bersih.kt` |
+| Aturan tempat sampah 30 hari, indeks sampah, jalur pulih | `hitung/Sampah.kt` |
+| Pindah ke sampah, pulihkan, hapus permanen (aplikasi dan MediaStore) | `sistem/Hapus.kt` |
 | Tata letak treemap | `hitung/Treemap.kt` |
 | Riwayat pindai dan perbandingan | `hitung/Riwayat.kt` (disimpan di `filesDir/riwayat.json`, 30 terakhir) |
 | Format ukuran, angka, tanggal | `hitung/Format.kt` |
 | Izin, ukuran memori, ukuran aplikasi, buka file | `sistem/Sistem.kt`, `res/xml/berkas.xml` (FileProvider) |
 | Alur pindai dan keadaan layar | `PenyimpananViewModel.kt` |
 | Navigasi bawah dan tab | `MainActivity.kt` |
-| Layar | `ui/Layar*.kt`; komponen bersama `ui/Komponen.kt`; warna `ui/Tema.kt` |
+| Layar (termasuk `LayarSaran.kt`, `LayarSampah.kt`; pilih banyak lewat `Pemilih`) | `ui/Layar*.kt`; komponen bersama `ui/Komponen.kt`; warna `ui/Tema.kt` |
 | Ikon aplikasi | `res/drawable/ikon_depan.xml`, `res/mipmap-anydpi/ic_launcher.xml` |
 | Build APK dan rilis | `.github/workflows/apk.yml`, `app/build.gradle.kts` |
 

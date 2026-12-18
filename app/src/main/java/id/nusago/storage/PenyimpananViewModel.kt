@@ -1,10 +1,13 @@
 package id.nusago.storage
 
 import android.app.Application
+import android.app.PendingIntent
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import id.nusago.storage.hitung.*
 import id.nusago.storage.sistem.*
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -22,6 +25,31 @@ sealed interface StatusPindai {
     data class Gagal(val pesan: String) : StatusPindai
 }
 
+/** Permintaan yang butuh jendela konfirmasi Android (media di tempat sampah bawaan Android). */
+data class Permintaan(
+    val intent: PendingIntent,
+    val jenis: JenisPermintaan,
+    /** File yang diminta dipindah ke sampah (untuk [JenisPermintaan.KE_SAMPAH]). */
+    val file: List<InfoFile> = emptyList(),
+    /** File yang sudah berhasil dipindah ke sampah aplikasi sebelum permintaan ini. */
+    val sudah: List<InfoFile> = emptyList(),
+    val diminta: Int = 0,
+    val jumlah: Int = 0,
+)
+
+enum class JenisPermintaan { KE_SAMPAH, PULIHKAN, HAPUS_PERMANEN }
+
+data class IsiTempatSampah(val aplikasi: List<IsiSampah>, val media: List<MediaSampah>) {
+    val ukuran: Long get() = aplikasi.sumOf { it.ukuran } + media.sumOf { it.ukuran }
+    val jumlah: Int get() = aplikasi.size + media.size
+}
+
+sealed interface StatusDuplikat {
+    data object Belum : StatusDuplikat
+    data class Mencari(val dibaca: Long, val total: Long) : StatusDuplikat
+    data class Selesai(val kelompok: List<Duplikat>) : StatusDuplikat
+}
+
 data class Keadaan(
     val aksesFile: Boolean = false,
     val aksesPenggunaan: Boolean = false,
@@ -31,7 +59,16 @@ data class Keadaan(
     val aplikasi: List<UkuranAplikasi>? = null,
     val membacaAplikasi: Boolean = false,
     val perbandingan: Perbandingan? = null,
+    val sampah: IsiTempatSampah? = null,
+    val duplikat: StatusDuplikat = StatusDuplikat.Belum,
+    val permintaan: Permintaan? = null,
+    val sibuk: Boolean = false,
+    /** Pesan singkat untuk ditampilkan sekali (snackbar). */
+    val pesan: String? = null,
 ) {
+    /** Ukuran tempat sampah: dari daftar sampah bila sudah dimuat, bila belum dari hasil pindai. */
+    val ukuranSampah: Long get() = sampah?.ukuran ?: (hasil?.sampahMedia ?: 0)
+
     val hasil: HasilPindai? get() = (status as? StatusPindai.Selesai)?.hasil
 }
 
@@ -40,7 +77,10 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     val keadaan: StateFlow<Keadaan> = _keadaan
 
     private val berkasRiwayat = File(app.filesDir, "riwayat.json")
+    private val sampahAplikasi by lazy { SampahAplikasi(app) }
     private var tugas: Job? = null
+    private var tugasDuplikat: Job? = null
+    private var sampahDibersihkan = false
 
     /** Dipanggil setiap layar tampil lagi (mis. kembali dari Pengaturan izin). */
     fun periksaIzin() {
@@ -49,6 +89,13 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         val penggunaan = punyaAksesPenggunaan(ctx)
         val sebelum = _keadaan.value
         _keadaan.update { it.copy(aksesFile = file, aksesPenggunaan = penggunaan, memori = bacaMemori(ctx)) }
+        if (file && !sampahDibersihkan) {
+            sampahDibersihkan = true
+            viewModelScope.launch {
+                withContext(Dispatchers.IO) { runCatching { sampahAplikasi.bersihkanKedaluwarsa() } }
+                muatSampah()
+            }
+        }
         if (file && sebelum.status is StatusPindai.Belum) pindaiUlang()
         else if (penggunaan && !sebelum.aksesPenggunaan && sebelum.hasil != null) muatAplikasi(simpan = true)
     }
@@ -56,6 +103,7 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     fun pindaiUlang() {
         if (tugas?.isActive == true) return
         val ctx = getApplication<Application>()
+        val sebelumnya = _keadaan.value.status.takeIf { it is StatusPindai.Selesai } ?: StatusPindai.Belum
         tugas = viewModelScope.launch {
             _keadaan.update { it.copy(status = StatusPindai.Memindai(0, ""), memori = bacaMemori(ctx)) }
             try {
@@ -70,10 +118,14 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                         dibatalkan = { !isActive },
                     )
                 }
-                _keadaan.update { it.copy(status = StatusPindai.Selesai(hasil)) }
+                _keadaan.update { it.copy(status = StatusPindai.Selesai(hasil), duplikat = StatusDuplikat.Belum) }
                 muatAplikasi(simpan = true)
+            } catch (e: CancellationException) {
+                // Dibatalkan: hasil pindai sebelumnya (bila ada) tetap dipakai.
+                _keadaan.update { it.copy(status = sebelumnya) }
+                throw e
             } catch (e: DibatalkanException) {
-                _keadaan.update { it.copy(status = StatusPindai.Belum) }
+                _keadaan.update { it.copy(status = sebelumnya) }
             } catch (e: Exception) {
                 _keadaan.update { it.copy(status = StatusPindai.Gagal(e.message ?: e.javaClass.simpleName)) }
             }
@@ -110,5 +162,183 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
             lama.lastOrNull()?.let { bandingkan(it, baru) }
         }
         _keadaan.update { it.copy(perbandingan = perbandingan) }
+    }
+
+    fun pesanDibaca() = _keadaan.update { it.copy(pesan = null) }
+
+    private fun pesan(teks: String) = _keadaan.update { it.copy(pesan = teks) }
+
+    /** Memperbarui angka setelah file hilang dari tempatnya, tanpa memindai ulang. */
+    private fun terapkanHilang(hilang: List<InfoFile>) {
+        if (hilang.isEmpty()) return
+        val jalur = hilang.mapTo(HashSet()) { it.jalur }
+        _keadaan.update { k ->
+            val hasil = k.hasil ?: return@update k
+            val dup = (k.duplikat as? StatusDuplikat.Selesai)?.let { d ->
+                StatusDuplikat.Selesai(d.kelompok.map { Duplikat(it.file.filter { f -> f.jalur !in jalur }) }.filter { it.file.size >= 2 })
+            } ?: k.duplikat
+            k.copy(status = StatusPindai.Selesai(hasil.tanpa(hilang)), duplikat = dup)
+        }
+    }
+
+    private fun pesanSampah(pindah: List<InfoFile>, diminta: Int, dibatalkan: Boolean = false): String {
+        val gagal = diminta - pindah.size
+        val teks = if (pindah.isEmpty()) "Tidak ada file yang dipindah" else "${ringkasFile(pindah)} dipindah ke tempat sampah"
+        return teks + when {
+            dibatalkan && gagal > 0 -> ". $gagal file dibatalkan"
+            gagal > 0 -> ". $gagal file gagal dipindah"
+            else -> ""
+        }
+    }
+
+    /**
+     * Memindah file ke tempat sampah. Foto, video, dan audio yang dikenal MediaStore masuk tempat sampah
+     * Android (butuh konfirmasi Android lewat [Keadaan.permintaan]); file lain ke tempat sampah aplikasi.
+     */
+    fun hapus(file: List<InfoFile>) {
+        if (file.isEmpty() || _keadaan.value.sibuk) return
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            _keadaan.update { it.copy(sibuk = true) }
+            try {
+                val (uri, pindah) = withContext(Dispatchers.IO) {
+                    val uri = uriMedia(ctx, file.map { it.jalur })
+                    uri to sampahAplikasi.pindahkan(file.filter { it.jalur !in uri })
+                }
+                terapkanHilang(pindah)
+                val media = file.filter { it.jalur in uri }
+                if (media.isNotEmpty()) {
+                    val intent = mintaSampahMedia(ctx, media.map { uri.getValue(it.jalur) }, true)
+                    _keadaan.update { it.copy(permintaan = Permintaan(intent, JenisPermintaan.KE_SAMPAH, media, pindah, file.size)) }
+                } else {
+                    pesan(pesanSampah(pindah, file.size))
+                    muatSampah()
+                }
+            } catch (e: Exception) {
+                pesan("Gagal menghapus: ${e.message ?: e.javaClass.simpleName}")
+            } finally {
+                _keadaan.update { it.copy(sibuk = false) }
+            }
+        }
+    }
+
+    /** Dipanggil setelah jendela konfirmasi Android ditutup. */
+    fun hasilPermintaan(disetujui: Boolean) {
+        val p = _keadaan.value.permintaan ?: return
+        _keadaan.update { it.copy(permintaan = null) }
+        viewModelScope.launch {
+            when (p.jenis) {
+                JenisPermintaan.KE_SAMPAH -> {
+                    val hilang = if (disetujui) withContext(Dispatchers.IO) { p.file.filter { !File(it.jalur).exists() } } else emptyList()
+                    terapkanHilang(hilang)
+                    pesan(pesanSampah(p.sudah + hilang, p.diminta, dibatalkan = !disetujui))
+                }
+                JenisPermintaan.PULIHKAN -> if (disetujui) {
+                    pesan("${p.jumlah} file dipulihkan")
+                    pindaiUlang()
+                }
+                JenisPermintaan.HAPUS_PERMANEN -> if (disetujui) pesan("${p.jumlah} file dihapus permanen")
+            }
+            muatSampah()
+        }
+    }
+
+    fun muatSampah() {
+        val ctx = getApplication<Application>()
+        if (!punyaAksesFile()) return
+        viewModelScope.launch {
+            val isi = withContext(Dispatchers.IO) {
+                IsiTempatSampah(
+                    runCatching { sampahAplikasi.daftar() }.getOrDefault(emptyList()),
+                    runCatching { daftarMediaSampah(ctx) }.getOrDefault(emptyList()),
+                )
+            }
+            _keadaan.update { it.copy(sampah = isi) }
+        }
+    }
+
+    /** Memulihkan isi sampah. Media butuh konfirmasi Android. */
+    fun pulihkan(aplikasi: Set<String>, media: List<Uri>) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            if (aplikasi.isNotEmpty()) {
+                val n = withContext(Dispatchers.IO) { sampahAplikasi.pulihkan(aplikasi) }
+                if (media.isEmpty()) {
+                    pesan("$n file dipulihkan")
+                    pindaiUlang()
+                }
+            }
+            if (media.isNotEmpty()) {
+                _keadaan.update {
+                    it.copy(permintaan = Permintaan(mintaSampahMedia(ctx, media, false), JenisPermintaan.PULIHKAN, jumlah = aplikasi.size + media.size))
+                }
+            }
+            muatSampah()
+        }
+    }
+
+    /** Menghapus permanen isi sampah. Media butuh konfirmasi Android. */
+    fun hapusPermanen(aplikasi: Set<String>, media: List<Uri>) {
+        val ctx = getApplication<Application>()
+        viewModelScope.launch {
+            if (aplikasi.isNotEmpty()) {
+                val bebas = withContext(Dispatchers.IO) { sampahAplikasi.hapusPermanen(aplikasi) }
+                if (media.isEmpty()) pesan("${formatUkuran(bebas)} dibebaskan")
+            }
+            if (media.isNotEmpty()) {
+                _keadaan.update {
+                    it.copy(permintaan = Permintaan(mintaHapusMedia(ctx, media), JenisPermintaan.HAPUS_PERMANEN, jumlah = aplikasi.size + media.size))
+                }
+            }
+            muatSampah()
+        }
+    }
+
+    fun kosongkanSampah() {
+        val s = _keadaan.value.sampah ?: return
+        hapusPermanen(s.aplikasi.mapTo(HashSet()) { it.id }, s.media.map { it.uri })
+    }
+
+    fun hapusFolder(folder: List<Folder>) {
+        viewModelScope.launch {
+            val terhapus = withContext(Dispatchers.IO) { folder.filter { hapusFolderKosong(it.jalur) } }
+            _keadaan.update { k -> k.hasil?.let { k.copy(status = StatusPindai.Selesai(it.tanpaFolder(terhapus))) } ?: k }
+            pesan("${terhapus.size} folder kosong dihapus" + if (terhapus.size < folder.size) ", ${folder.size - terhapus.size} ternyata berisi file" else "")
+        }
+    }
+
+    fun cariDuplikat() {
+        val hasil = _keadaan.value.hasil ?: return
+        if (tugasDuplikat?.isActive == true) return
+        val total = hasil.ukuranSama.sumOf { k -> k.sumOf { minOf(it.ukuran, BATAS_SIDIK_AWAL) } }
+        tugasDuplikat = viewModelScope.launch {
+            _keadaan.update { it.copy(duplikat = StatusDuplikat.Mencari(0, total)) }
+            try {
+                val d = withContext(Dispatchers.IO) {
+                    var terakhir = 0L
+                    cariDuplikat(
+                        hasil.ukuranSama,
+                        kemajuan = { n ->
+                            // Total awal hanya 64 KB pertama; pembacaan penuh membuatnya bertambah.
+                            if (n - terakhir > 20_000_000) {
+                                terakhir = n
+                                _keadaan.update { it.copy(duplikat = StatusDuplikat.Mencari(n, maxOf(total, n))) }
+                            }
+                        },
+                        dibatalkan = { !isActive },
+                    )
+                }
+                _keadaan.update { it.copy(duplikat = StatusDuplikat.Selesai(d)) }
+            } catch (e: CancellationException) {
+                _keadaan.update { it.copy(duplikat = StatusDuplikat.Belum) }
+                throw e
+            } catch (e: DibatalkanException) {
+                _keadaan.update { it.copy(duplikat = StatusDuplikat.Belum) }
+            }
+        }
+    }
+
+    fun batalkanDuplikat() {
+        tugasDuplikat?.cancel()
     }
 }

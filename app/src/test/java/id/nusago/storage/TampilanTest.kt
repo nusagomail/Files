@@ -108,17 +108,17 @@ class TampilanTest {
 
     @Test fun folder() {
         val h = contoh()
-        potret("2-folder") { LayarFolder(h.akar, {}, {}) }
+        potret("2-folder") { LayarFolder(h.akar, Pemilih.KOSONG, {}, {}) }
     }
 
     @Test fun file() {
         val h = contoh()
-        potret("3-file") { LayarFile(h) {} }
+        potret("3-file") { LayarFile(h, Pemilih.KOSONG) {} }
     }
 
     @Test fun whatsapp() {
         val h = contoh()
-        potret("4-whatsapp") { LayarWhatsApp(h.whatsapp) {} }
+        potret("4-whatsapp") { LayarWhatsApp(h.whatsapp, Pemilih.KOSONG) {} }
     }
 
     @Test fun aplikasi() {
@@ -128,6 +128,43 @@ class TampilanTest {
 
     @Test fun dialogFile() {
         val h = contoh()
-        potret("6-dialog") { DialogFile(h.terbesar.first()) {} }
+        potret("6-dialog") { DialogFile(h.terbesar.first(), onTutup = {}, onHapus = {}) }
+    }
+
+    @Test fun filePilih() {
+        val h = contoh()
+        val pilih = h.terbesar.take(2).associateBy { it.jalur }
+        potret("7-file-pilih") { LayarFile(h, Pemilih(pilih, {}, {})) {} }
+    }
+
+    @Test fun saran() {
+        val h = contoh()
+        val dup = cariDuplikat(h.ukuranSama)
+        potret("8-saran") {
+            LayarSaran(h, StatusDuplikat.Selesai(dup), Pemilih.KOSONG, {}, {}, {}, {})
+        }
+    }
+
+    @Test fun saranBelum() {
+        val h = contoh()
+        potret("8b-saran-belum") { LayarSaran(h, StatusDuplikat.Belum, Pemilih.KOSONG, {}, {}, {}, {}) }
+    }
+
+    @Test fun sampah() {
+        val sekarang = 1_766_000_000_000L
+        val hari = 24L * 3600 * 1000
+        val isi = IsiTempatSampah(
+            listOf(
+                IsiSampah("1", "/storage/emulated/0/Download/installer-lama.apk", "x", 650 * MB, sekarang - 3 * hari),
+                IsiSampah("2", "/storage/emulated/0/Download/Laporan tahunan 2024.pdf", "y", 45 * MB, sekarang - 29 * hari),
+            ),
+            listOf(
+                id.nusago.storage.sistem.MediaSampah(
+                    android.net.Uri.parse("content://media/external/video/media/7"), "VID_20250817_183012.mp4",
+                    "/storage/emulated/0/DCIM/Camera", 1_800 * MB, sekarang + 20 * hari,
+                ),
+            ),
+        )
+        potret("9-sampah") { LayarSampah(isi, sekarang, { _, _ -> }, { _, _ -> }, {}) }
     }
 }

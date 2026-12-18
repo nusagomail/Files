@@ -16,7 +16,7 @@ import id.nusago.storage.hitung.*
 import id.nusago.storage.sistem.bukaFile
 
 @Composable
-fun LayarFile(hasil: HasilPindai, onFile: (InfoFile) -> Unit) {
+fun LayarFile(hasil: HasilPindai, pemilih: Pemilih, onFile: (InfoFile) -> Unit) {
     var tab by rememberSaveable { mutableIntStateOf(0) }
     var saring by rememberSaveable { mutableStateOf<Jenis?>(null) }
     val sumber = if (tab == 0) hasil.terbesar else hasil.lama
@@ -39,6 +39,14 @@ fun LayarFile(hasil: HasilPindai, onFile: (InfoFile) -> Unit) {
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
+                if (daftar.isNotEmpty() && !pemilih.aktif) {
+                    Text(
+                        "Tekan lama sebuah file untuk memilih dan menghapusnya.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 16.dp),
+                    )
+                }
                 val teks = if (tab == 0) "${daftar.size} file terbesar" else "${daftar.size} file terbesar yang tidak diubah lebih dari 1 tahun"
                 Text(
                     "$teks · ${formatUkuran(daftar.sumOf { it.ukuran })}",
@@ -47,21 +55,25 @@ fun LayarFile(hasil: HasilPindai, onFile: (InfoFile) -> Unit) {
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                 )
             }
-            items(daftar, key = { it.jalur }) { f -> BarisFile(f, maks, onFile) }
+            items(daftar, key = { it.jalur }) { f -> BarisFile(f, maks, onFile, pemilih) }
             if (daftar.isEmpty()) item { PesanKosong("Tidak ada file") }
         }
     }
 }
 
+/** Ketuk = lihat detail (atau pilih saat mode pilih), tekan lama = mulai memilih untuk dihapus. */
 @Composable
-fun BarisFile(f: InfoFile, maks: Long, onFile: (InfoFile) -> Unit) {
+fun BarisFile(f: InfoFile, maks: Long, onFile: (InfoFile) -> Unit, pemilih: Pemilih, keterangan: String? = null) {
     BarisUkuran(
         judul = f.nama,
         ukuran = f.ukuran,
         maks = maks,
-        keterangan = "${folderInduk(f.jalur)} · ${formatTanggal(f.diubah)}",
+        keterangan = keterangan ?: "${folderInduk(f.jalur)} · ${formatTanggal(f.diubah)}",
         warna = warnaKategori(f.jenis.ordinal),
-        onKlik = { onFile(f) },
+        onKlik = { if (pemilih.aktif) pemilih.alih(f) else onFile(f) },
+        dipilih = pemilih.ada(f),
+        modePilih = pemilih.aktif,
+        onTekanLama = { pemilih.alih(f) },
     )
 }
 
@@ -77,7 +89,7 @@ fun folderInduk(jalur: String): String {
 }
 
 @Composable
-fun DialogFile(f: InfoFile, onTutup: () -> Unit) {
+fun DialogFile(f: InfoFile, onTutup: () -> Unit, onHapus: ((InfoFile) -> Unit)? = null) {
     val ctx = LocalContext.current
     var gagal by remember { mutableStateOf(false) }
     AlertDialog(
@@ -93,7 +105,14 @@ fun DialogFile(f: InfoFile, onTutup: () -> Unit) {
             }
         },
         confirmButton = { TextButton(onClick = { gagal = !bukaFile(ctx, f.jalur) }) { Text("Buka") } },
-        dismissButton = { TextButton(onClick = onTutup) { Text("Tutup") } },
+        dismissButton = {
+            Row {
+                if (onHapus != null) {
+                    TextButton(onClick = { onHapus(f) }) { Text("Hapus", color = MaterialTheme.colorScheme.error) }
+                }
+                TextButton(onClick = onTutup) { Text("Tutup") }
+            }
+        },
     )
 }
 

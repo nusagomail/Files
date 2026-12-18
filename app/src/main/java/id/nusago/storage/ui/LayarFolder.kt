@@ -35,9 +35,10 @@ import java.io.File
 private data class Petak(val label: String, val ukuran: Long, val folder: Folder?)
 
 @Composable
-fun LayarFolder(folder: Folder, onMasuk: (Folder) -> Unit, onFile: (InfoFile) -> Unit) {
+fun LayarFolder(folder: Folder, pemilih: Pemilih, onMasuk: (Folder) -> Unit, onFile: (InfoFile) -> Unit) {
     // File langsung di folder ini dibaca saat folder dibuka (hasil pindai hanya menyimpan ukurannya).
-    val file by produceState<List<InfoFile>?>(null, folder.jalur) {
+    // Dibaca ulang juga saat ukuran folder berubah (mis. setelah file dihapus).
+    val file by produceState<List<InfoFile>?>(null, folder.jalur, folder.ukuran, folder.jumlahFileLangsung) {
         value = withContext(Dispatchers.IO) {
             File(folder.jalur).listFiles()?.filter { it.isFile }
                 ?.map { InfoFile(it.absolutePath, it.name, it.length(), it.lastModified(), jenisDari(it.name)) }
@@ -45,7 +46,7 @@ fun LayarFolder(folder: Folder, onMasuk: (Folder) -> Unit, onFile: (InfoFile) ->
                 ?: emptyList()
         }
     }
-    val petak = remember(folder) {
+    val petak = remember(folder, folder.ukuran, folder.anak.size) {
         val p = folder.anak.filter { it.ukuran > 0 }.map { Petak(it.nama, it.ukuran, it) }.toMutableList()
         if (folder.ukuranFileLangsung > 0) p += Petak("File di sini", folder.ukuranFileLangsung, null)
         p.sortedByDescending { it.ukuran }
@@ -86,7 +87,10 @@ fun LayarFolder(folder: Folder, onMasuk: (Folder) -> Unit, onFile: (InfoFile) ->
                     maks = maks,
                     keterangan = "${f.jenis.label} · ${formatTanggal(f.diubah)}",
                     warna = warnaKategori(f.jenis.ordinal),
-                    onKlik = { onFile(f) },
+                    onKlik = { if (pemilih.aktif) pemilih.alih(f) else onFile(f) },
+                    dipilih = pemilih.ada(f),
+                    modePilih = pemilih.aktif,
+                    onTekanLama = { pemilih.alih(f) },
                     awal = { Icon(Icons.Outlined.Description, null, tint = warnaKategori(f.jenis.ordinal)) },
                 )
             }

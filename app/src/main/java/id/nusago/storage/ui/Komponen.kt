@@ -3,7 +3,8 @@ package id.nusago.storage.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -67,6 +68,7 @@ fun BarisLegenda(warna: Color, label: String, ukuran: Long, total: Long, catatan
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 /** Baris daftar dengan bar tipis sebanding ukuran terhadap [maks]. */
 @Composable
 fun BarisUkuran(
@@ -77,15 +79,30 @@ fun BarisUkuran(
     warna: Color = MaterialTheme.colorScheme.primary,
     barisKeterangan: Int = 1,
     onKlik: (() -> Unit)? = null,
+    /** Null = tidak bisa dipilih; selain itu menampilkan kotak centang saat [modePilih]. */
+    dipilih: Boolean? = null,
+    modePilih: Boolean = false,
+    onTekanLama: (() -> Unit)? = null,
     awal: (@Composable () -> Unit)? = null,
 ) {
     val trek = MaterialTheme.colorScheme.surfaceVariant
     Row(
         Modifier.fillMaxWidth()
-            .then(if (onKlik != null) Modifier.clickable(onClick = onKlik) else Modifier)
+            .then(
+                if (onKlik != null || onTekanLama != null) {
+                    Modifier.combinedClickable(onClick = { onKlik?.invoke() }, onLongClick = onTekanLama)
+                } else {
+                    Modifier
+                },
+            )
+            .then(if (dipilih == true) Modifier.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)) else Modifier)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (modePilih && dipilih != null) {
+            Checkbox(checked = dipilih, onCheckedChange = { onKlik?.invoke() })
+            Spacer(Modifier.width(4.dp))
+        }
         if (awal != null) {
             awal()
             Spacer(Modifier.width(12.dp))
@@ -133,5 +150,19 @@ fun JudulBagian(teks: String) {
 fun PesanKosong(teks: String) {
     Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
         Text(teks, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** File yang sedang dipilih untuk dihapus, dibagi ke semua layar. */
+class Pemilih(
+    val dipilih: Map<String, id.nusago.storage.hitung.InfoFile>,
+    val alih: (id.nusago.storage.hitung.InfoFile) -> Unit,
+    val tambah: (List<id.nusago.storage.hitung.InfoFile>) -> Unit,
+) {
+    val aktif: Boolean get() = dipilih.isNotEmpty()
+    fun ada(f: id.nusago.storage.hitung.InfoFile): Boolean = f.jalur in dipilih
+
+    companion object {
+        val KOSONG = Pemilih(emptyMap(), {}, {})
     }
 }
