@@ -1,0 +1,133 @@
+package id.nusago.storage
+
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onRoot
+import com.github.takahirom.roborazzi.captureRoboImage
+import id.nusago.storage.hitung.*
+import id.nusago.storage.sistem.Memori
+import id.nusago.storage.ui.*
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+import java.io.RandomAccessFile
+
+/**
+ * Merender setiap layar dengan data contoh di lebar 390 dp dan menyimpan gambarnya di
+ * app/build/outputs/roborazzi/ (jalankan ./gradlew recordRoborazziDebug). Tanpa perintah itu,
+ * tes ini tetap memastikan setiap layar bisa dirender tanpa galat.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [35], qualifiers = "w390dp-h1400dp-xhdpi")
+class TampilanTest {
+    @get:Rule val compose = createComposeRule()
+    @get:Rule val tmp = TemporaryFolder()
+
+    private val GB = 1_000_000_000L
+    private val MB = 1_000_000L
+
+    /** File jarang (sparse): ukurannya besar tetapi tidak memakan disk. */
+    private fun buat(akar: File, jalur: String, ukuran: Long, diubah: Long = 1_760_000_000_000) {
+        val f = File(akar, jalur)
+        f.parentFile!!.mkdirs()
+        RandomAccessFile(f, "rw").use { it.setLength(ukuran) }
+        f.setLastModified(diubah)
+    }
+
+    private fun contoh(): HasilPindai {
+        val akar = tmp.newFolder("0")
+        buat(akar, "DCIM/Camera/VID_20251203_101500.mp4", 3 * GB)
+        buat(akar, "DCIM/Camera/VID_20250817_183012.mp4", 1_800 * MB)
+        repeat(40) { buat(akar, "DCIM/Camera/IMG_2025_$it.jpg", 4 * MB) }
+        buat(akar, "Movies/Film keluarga.mkv", 2_400 * MB, diubah = 1_600_000_000_000)
+        buat(akar, "Download/installer-lama.apk", 650 * MB, diubah = 1_650_000_000_000)
+        buat(akar, "Download/Laporan tahunan 2024.pdf", 45 * MB)
+        buat(akar, "Music/Album/lagu.flac", 300 * MB)
+        val wa = "Android/media/com.whatsapp/WhatsApp/Media"
+        buat(akar, "$wa/WhatsApp Video/VID-20251101-WA0003.mp4", 900 * MB)
+        buat(akar, "$wa/WhatsApp Video/Sent/VID-20251102-WA0001.mp4", 400 * MB)
+        repeat(30) { buat(akar, "$wa/WhatsApp Images/IMG-2025-WA$it.jpg", 12 * MB) }
+        buat(akar, "$wa/WhatsApp Voice Notes/202511/PTT-20251110-WA0001.opus", 80 * MB)
+        buat(akar, "$wa/WhatsApp Documents/Kontrak.pdf", 25 * MB)
+        buat(akar, "$wa/.Statuses/status.mp4", 60 * MB)
+        buat(akar, "catatan.txt", 2 * MB)
+        return pindai(akar, AturanPindai(batasLama = 1_700_000_000_000))
+    }
+
+    private val aplikasi = listOf(
+        UkuranAplikasi("com.whatsapp", "WhatsApp", 150 * MB, 3_200 * MB, 400 * MB, false),
+        UkuranAplikasi("com.instagram.android", "Instagram", 280 * MB, 1_100 * MB, 750 * MB, false),
+        UkuranAplikasi("com.google.android.youtube", "YouTube", 210 * MB, 600 * MB, 320 * MB, false),
+        UkuranAplikasi("id.bank.contoh", "Mobile Banking", 120 * MB, 90 * MB, 15 * MB, false),
+        UkuranAplikasi("com.android.systemui", "System UI", 80 * MB, 20 * MB, 1 * MB, true),
+    )
+
+    private fun potret(nama: String, isi: @Composable () -> Unit) {
+        compose.setContent { TemaAplikasi { Surface { isi() } } }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/$nama.png")
+    }
+
+    private fun keadaan(h: HasilPindai) = Keadaan(
+        aksesFile = true,
+        aksesPenggunaan = true,
+        status = StatusPindai.Selesai(h),
+        memori = Memori(total = 128 * GB, bebas = 23 * GB),
+        aplikasi = aplikasi,
+        perbandingan = bandingkan(
+            catatanDari(h, 128 * GB, 101 * GB, 6 * GB).copy(
+                waktu = h.selesai - 7L * 24 * 3600 * 1000,
+                perJenis = h.ukuranPerJenis + (Jenis.VIDEO to (h.ukuranPerJenis[Jenis.VIDEO]!! - 1_500 * MB)),
+                folderAtas = h.akar.anak.associate { it.nama to it.ukuran } + ("DCIM" to 3 * GB),
+            ),
+            catatanDari(h, 128 * GB, 105 * GB, 6 * GB),
+        ),
+    )
+
+    @Test fun ringkasan() {
+        val h = contoh()
+        potret("1-ringkasan") { LayarRingkasan(keadaan(h), {}, {}, {}) }
+    }
+
+    @Test fun ringkasanSaatMemindaiTanpaIzinAplikasi() {
+        potret("1b-memindai") {
+            LayarRingkasan(
+                Keadaan(aksesFile = true, status = StatusPindai.Memindai(48_210, "Android/media/com.whatsapp/WhatsApp/Media/WhatsApp Images"), memori = Memori(128 * GB, 23 * GB)),
+                {}, {}, {},
+            )
+        }
+    }
+
+    @Test fun izin() = potret("0-izin") { LayarIzin {} }
+
+    @Test fun folder() {
+        val h = contoh()
+        potret("2-folder") { LayarFolder(h.akar, {}, {}) }
+    }
+
+    @Test fun file() {
+        val h = contoh()
+        potret("3-file") { LayarFile(h) {} }
+    }
+
+    @Test fun whatsapp() {
+        val h = contoh()
+        potret("4-whatsapp") { LayarWhatsApp(h.whatsapp) {} }
+    }
+
+    @Test fun aplikasi() {
+        val h = contoh()
+        potret("5-aplikasi") { LayarAplikasi(true, false, aplikasi, h.mediaPerPaket) {} }
+    }
+
+    @Test fun dialogFile() {
+        val h = contoh()
+        potret("6-dialog") { DialogFile(h.terbesar.first()) {} }
+    }
+}

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Membuka file mana pun di penyimpanan bersama dengan aplikasi lain (hanya baca). -->
+    <external-path name="penyimpanan" path="." />
+</paths>
