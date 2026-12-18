@@ -38,6 +38,9 @@ jobs:
           if [ -n "$KUNCI_BASE64" ]; then
             echo "$KUNCI_BASE64" | base64 -d > "$RUNNER_TEMP/rilis.jks"
             echo "KUNCI_FILE=$RUNNER_TEMP/rilis.jks" >> "$GITHUB_ENV"
+          elif [ "$GITHUB_REF" = "refs/heads/main" ]; then
+            echo "::error::Secret KUNCI_BASE64 kosong: rilis di main harus memakai kunci tetap. Lihat docs/infrastruktur.md."
+            exit 1
           else
             echo "::warning::Secret KUNCI_BASE64 belum diisi: APK ditandatangani kunci debug sementara, jadi update tidak bisa dipasang di atas versi lama. Lihat docs/infrastruktur.md."
           fi
