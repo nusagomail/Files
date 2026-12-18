@@ -60,6 +60,11 @@ data class Keadaan(
     val memori: Memori? = null,
     /** Null bila belum dibaca atau izin akses penggunaan belum ada. */
     val aplikasi: List<UkuranAplikasi>? = null,
+    /** Hasil pemeriksaan keamanan; null selama dibaca. */
+    val keamanan: List<InfoKeamanan>? = null,
+    val ram: InfoRam? = null,
+    /** Aplikasi yang aktif di latar; null selama dibaca atau tanpa akses penggunaan. */
+    val latar: List<PakaiLatar>? = null,
     val membacaAplikasi: Boolean = false,
     val perbandingan: Perbandingan? = null,
     val sampah: IsiTempatSampah? = null,
@@ -374,6 +379,26 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     // ---------- Operasi file (penjelajah) ----------
+
+    fun muatKeamanan() {
+        val ctx = getApplication<Application>()
+        _keadaan.update { it.copy(keamanan = null, aksesPenggunaan = punyaAksesPenggunaan(ctx)) }
+        viewModelScope.launch {
+            val d = withContext(Dispatchers.IO) { bacaKeamanan(ctx) }
+            _keadaan.update { it.copy(keamanan = d) }
+        }
+    }
+
+    fun muatRam() {
+        val ctx = getApplication<Application>()
+        val boleh = punyaAksesPenggunaan(ctx)
+        _keadaan.update { it.copy(ram = bacaRam(ctx), latar = null, aksesPenggunaan = boleh) }
+        if (!boleh) return
+        viewModelScope.launch {
+            val d = withContext(Dispatchers.IO) { runCatching { bacaPakaiLatar(ctx) }.getOrDefault(emptyList()) }
+            _keadaan.update { it.copy(latar = d) }
+        }
+    }
 
     fun kePapan(file: List<InfoFile>, pindah: Boolean) = _keadaan.update { it.copy(papan = Papan(file, pindah)) }
 

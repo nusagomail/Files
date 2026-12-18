@@ -31,6 +31,7 @@ import id.nusago.storage.sistem.akarPenyimpanan
 import id.nusago.storage.sistem.bagikan
 import id.nusago.storage.sistem.bukaPengaturanAksesFile
 import id.nusago.storage.sistem.bukaPengaturanAksesPenggunaan
+import id.nusago.storage.sistem.bukaInfoAplikasi
 import id.nusago.storage.ui.*
 import java.io.File
 
@@ -43,7 +44,8 @@ private enum class Tab(val label: String, val ikon: ImageVector) {
 
 /** Halaman yang dibuka di atas tab, dengan tombol kembali. */
 private enum class Halaman(val judul: String) {
-    SARAN("Saran bersih"), SAMPAH("Tempat sampah"), CARI("Cari"), KATEGORI("Kategori")
+    SARAN("Saran bersih"), SAMPAH("Tempat sampah"), CARI("Cari"), KATEGORI("Kategori"),
+    KEAMANAN("Pemeriksaan keamanan"), RAM("RAM")
 }
 
 class MainActivity : ComponentActivity() {
@@ -66,6 +68,11 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
 
     var tab by rememberSaveable { mutableStateOf(Tab.BERANDA) }
     var halaman by rememberSaveable { mutableStateOf<Halaman?>(null) }
+    // Kembali dari pengaturan aplikasi lain: izin bisa sudah dicabut, jadi baca ulang.
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (halaman == Halaman.KEAMANAN) vm.muatKeamanan()
+        if (halaman == Halaman.RAM) vm.muatRam()
+    }
     var kategori by rememberSaveable { mutableStateOf(Kategori.FOTO) }
     var jalurJelajah by rememberSaveable { mutableStateOf(akar) }
     var jalurPeta by rememberSaveable { mutableStateOf<String?>(null) }
@@ -225,6 +232,16 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     onHapusPermanen = vm::hapusPermanen,
                     onKosongkan = vm::kosongkanSampah,
                 )
+                halaman == Halaman.KEAMANAN -> LayarKeamanan(
+                    k.keamanan, System.currentTimeMillis(), ctx.packageName, k.aksesPenggunaan,
+                    onIzinPenggunaan = { bukaPengaturanAksesPenggunaan(ctx) },
+                    onBuka = { bukaInfoAplikasi(ctx, it) },
+                )
+                halaman == Halaman.RAM -> LayarRam(
+                    k.ram, k.latar, k.aksesPenggunaan, ctx.packageName,
+                    onIzinPenggunaan = { bukaPengaturanAksesPenggunaan(ctx) },
+                    onBuka = { bukaInfoAplikasi(ctx, it) },
+                )
                 halaman != null && hasil == null -> MenungguPindai(k)
                 halaman == Halaman.SARAN -> LayarSaran(
                     hasil!!, k.duplikat, pemilih,
@@ -244,6 +261,8 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     onSampah = { halaman = Halaman.SAMPAH; vm.muatSampah() },
                     onCari = { halaman = Halaman.CARI },
                     onKategori = { kategori = it; halaman = Halaman.KATEGORI },
+                    onKeamanan = { halaman = Halaman.KEAMANAN; vm.muatKeamanan() },
+                    onRam = { halaman = Halaman.RAM; vm.muatRam() },
                 )
                 tab == Tab.JELAJAH -> LayarJelajah(
                     akar, jalurJelajah, hasil, k.versiBerkas, pemilih, k.papan, k.sibuk,

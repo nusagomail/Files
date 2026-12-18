@@ -29,6 +29,8 @@ fun LayarRingkasan(
     onSampah: () -> Unit = {},
     onCari: () -> Unit = {},
     onKategori: (Kategori) -> Unit = {},
+    onKeamanan: () -> Unit = {},
+    onRam: () -> Unit = {},
 ) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 8.dp)) {
         val memori = k.memori
@@ -126,6 +128,21 @@ fun LayarRingkasan(
                     Button(onClick = onSaran) { Text("Saran bersih") }
                     OutlinedButton(onClick = onSampah) { Text("Sampah · ${formatUkuran(k.ukuranSampah)}") }
                 }
+            }
+        }
+
+        Kartu {
+            Text("Pemeriksaan HP", style = MaterialTheme.typography.titleMedium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "Lihat aplikasi yang memegang akses dan izin sensitif, serta pemakaian RAM dan aplikasi yang terus " +
+                    "berjalan di latar belakang.",
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onKeamanan) { Text("Keamanan") }
+                OutlinedButton(onClick = onRam) { Text("RAM") }
             }
         }
 

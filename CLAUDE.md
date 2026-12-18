@@ -32,6 +32,13 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   operasi, hasil pindai diperbarui diam-diam (tidak masuk riwayat). **Sengaja tidak diganti**: `applicationId`
   `id.nusago.storage` (agar update terpasang di atas versi lama, izin dan riwayat tetap) dan folder sampah
   `.StorageAnalyzer` (agar isi sampah lama tetap terbaca).
+- **Pemeriksaan keamanan dan RAM (pemilik 2026-12-18).** Bukan antivirus (butuh daftar virus dari internet; aplikasi
+  tetap tanpa `INTERNET`, pemeriksaan virus diserahkan ke Play Protect). Keamanan: aplikasi selain bawaan HP yang
+  memegang akses khusus (aksesibilitas, admin, membaca notifikasi, tampil di atas, memasang aplikasi, akses
+  penggunaan), dipasang dari luar toko resmi, tanpa ikon, atau tidak dibuka 90 hari tetapi masih memegang izin
+  kamera/mikrofon/lokasi/SMS/kontak/log panggilan; ketuk membuka info aplikasi untuk dicabut sendiri. RAM: hanya info
+  terpakai/tersedia dan aplikasi yang paling lama menjalankan layanan latar 3 hari terakhir, **tanpa tombol
+  "bersihkan RAM"** (aplikasi tidak bisa menutup aplikasi lain sejak Android 8 dan menutup paksa memboroskan baterai).
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -67,6 +74,9 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Kategori Beranda dan pencarian dari hasil pindai | `hitung/Kategori.kt` |
 | Baca isi folder, salin/pindah, ganti nama, folder baru, bagikan | `sistem/Operasi.kt` |
 | Layar Jelajah, Kategori, Cari, Analisis; gambar kecil (thumbnail) | `ui/LayarJelajah.kt`, `ui/LayarKategori.kt`, `ui/LayarCari.kt`, `ui/LayarAnalisis.kt`, `ui/Gambar.kt` |
+| Aturan pemeriksaan keamanan (tingkat, alasan, toko resmi), aktif di latar | `hitung/Keamanan.kt`, `hitung/Ram.kt` |
+| Membaca izin, akses khusus, pemasang, RAM, pemakaian latar | `sistem/Keamanan.kt` |
+| Layar Keamanan dan RAM | `ui/LayarKeamanan.kt`, `ui/LayarRam.kt` |
 | Tata letak treemap | `hitung/Treemap.kt` |
 | Riwayat pindai dan perbandingan | `hitung/Riwayat.kt` (disimpan di `filesDir/riwayat.json`, 30 terakhir) |
 | Format ukuran, angka, tanggal | `hitung/Format.kt` |

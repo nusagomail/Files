@@ -63,3 +63,16 @@ fun formatWaktu(ms: Long, zona: TimeZone = TimeZone.getDefault()): String {
     val jam = SimpleDateFormat("HH.mm", Locale.ROOT).apply { timeZone = zona }.format(Date(ms))
     return formatTanggal(ms, zona) + " " + jam
 }
+
+/** Lama waktu: "2 jam 5 menit", "45 menit", "kurang dari 1 menit". */
+fun formatDurasi(ms: Long): String {
+    val menit = ms / 60_000
+    val jam = menit / 60
+    val sisa = menit % 60
+    return when {
+        menit < 1 -> "kurang dari 1 menit"
+        jam == 0L -> "$menit menit"
+        sisa == 0L -> "$jam jam"
+        else -> "$jam jam $sisa menit"
+    }
+}

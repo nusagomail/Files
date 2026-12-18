@@ -229,4 +229,34 @@ class TampilanTest {
         val h = contoh()
         potret("16-analisis") { LayarAnalisis(h, h.akar, Pemilih.KOSONG, {}, {}) }
     }
+
+    private val hariMs = 24 * 3600 * 1000L
+
+    private fun contohKeamanan(): List<InfoKeamanan> {
+        val sekarang = System.currentTimeMillis()
+        fun a(nama: String, pemasang: String?, label: String?, izin: Set<Izin>, khusus: Set<AksesKhusus> = emptySet(), ikon: Boolean = true, hari: Int = 1) =
+            InfoKeamanan("p.$nama", nama, false, pemasang, label, ikon, sekarang - hari * hariMs, izin, khusus)
+        return listOf(
+            a("WhatsApp", "com.android.vending", "Play Store", setOf(Izin.KAMERA, Izin.MIKROFON, Izin.KONTAK)),
+            a("Senter Super", "com.android.vending", "Play Store", setOf(Izin.KAMERA), setOf(AksesKhusus.AKSESIBILITAS)),
+            a("Aplikasi Mod", "org.telegram.messenger", "Telegram", setOf(Izin.SMS, Izin.KONTAK), setOf(AksesKhusus.OVERLAY)),
+            a("Ojek Lama", "com.android.vending", "Play Store", setOf(Izin.LOKASI), hari = 210),
+            a("Layanan", null, "file APK", emptySet(), ikon = false),
+            a("Tokopedia", "com.android.vending", "Play Store", setOf(Izin.KAMERA, Izin.LOKASI)),
+        )
+    }
+
+    @Test fun keamanan() {
+        potret("17-keamanan") { LayarKeamanan(contohKeamanan(), System.currentTimeMillis(), "saya", true, {}, {}) }
+    }
+
+    @Test fun ram() {
+        val latar = listOf(
+            PakaiLatar("a", "Spotify", false, 9 * 3_600_000L, 3_600_000L),
+            PakaiLatar("b", "Layanan Google Play", true, 5 * 3_600_000L + 20 * 60_000L, 0),
+            PakaiLatar("c", "WhatsApp", false, 2 * 3_600_000L + 5 * 60_000L, 4 * 3_600_000L),
+            PakaiLatar("d", "Gojek", false, 40 * 60_000L, 25 * 60_000L),
+        )
+        potret("18-ram") { LayarRam(InfoRam(8 * GB, 2_600 * MB, false), latar, true, "saya", {}, {}) }
+    }
 }
