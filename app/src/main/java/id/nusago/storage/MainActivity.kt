@@ -26,6 +26,8 @@ import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import id.nusago.storage.hitung.InfoFile
 import id.nusago.storage.hitung.cari
+import id.nusago.storage.hitung.Tampilan
+import id.nusago.storage.hitung.tampilanDari
 import id.nusago.storage.hitung.ringkasFile
 import id.nusago.storage.hitung.HARI_SAMPAH
 import id.nusago.storage.sistem.bukaPengaturanAksesFile
@@ -64,6 +66,11 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
     var halaman by rememberSaveable { mutableStateOf<Halaman?>(null) }
     var jalurFolder by rememberSaveable { mutableStateOf<String?>(null) }
     var fileDipilih by remember { mutableStateOf<InfoFile?>(null) }
+    var penampil by remember { mutableStateOf<InfoFile?>(null) }
+    // Ketuk file: tampilkan di dalam aplikasi bila bisa, selain itu info file.
+    val ketukFile: (InfoFile) -> Unit = {
+        if (tampilanDari(it.nama) != Tampilan.LAIN) penampil = it else fileDipilih = it
+    }
     var pilihan by remember { mutableStateOf<Map<String, InfoFile>>(emptyMap()) }
     var konfirmasi by remember { mutableStateOf<List<InfoFile>?>(null) }
     val hasil = k.hasil
@@ -158,7 +165,7 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     onCariDuplikat = vm::cariDuplikat,
                     onBatalDuplikat = vm::batalkanDuplikat,
                     onHapusFolder = vm::hapusFolder,
-                    onFile = { fileDipilih = it },
+                    onFile = ketukFile,
                 )
                 tab == Tab.RINGKASAN || halaman == Halaman.SARAN -> LayarRingkasan(
                     k,
@@ -169,9 +176,9 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     onSampah = { halaman = Halaman.SAMPAH; vm.muatSampah() },
                 )
                 hasil == null -> MenungguPindai(k)
-                tab == Tab.FOLDER -> LayarFolder(folder!!, pemilih, onMasuk = { jalurFolder = it.jalur }, onFile = { fileDipilih = it })
-                tab == Tab.FILE -> LayarFile(hasil, pemilih) { fileDipilih = it }
-                tab == Tab.WHATSAPP -> LayarWhatsApp(hasil.whatsapp, pemilih) { fileDipilih = it }
+                tab == Tab.FOLDER -> LayarFolder(folder!!, pemilih, onMasuk = { jalurFolder = it.jalur }, onFile = ketukFile)
+                tab == Tab.FILE -> LayarFile(hasil, pemilih, ketukFile)
+                tab == Tab.WHATSAPP -> LayarWhatsApp(hasil.whatsapp, pemilih, ketukFile)
                 tab == Tab.APLIKASI -> LayarAplikasi(
                     k.aksesPenggunaan, k.membacaAplikasi, k.aplikasi, hasil.mediaPerPaket,
                     onIzin = { bukaPengaturanAksesPenggunaan(ctx) },
@@ -181,6 +188,11 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
         }
     }
     fileDipilih?.let { f -> DialogFile(f, onTutup = { fileDipilih = null }, onHapus = { konfirmasi = listOf(it); fileDipilih = null }) }
+    penampil?.let { f ->
+        Surface(Modifier.fillMaxSize()) {
+            LayarPenampil(f, onTutup = { penampil = null }, onHapus = { konfirmasi = listOf(it) })
+        }
+    }
     konfirmasi?.let { daftar ->
         AlertDialog(
             onDismissRequest = { konfirmasi = null },
@@ -195,6 +207,7 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                 TextButton(onClick = {
                     vm.hapus(daftar)
                     konfirmasi = null
+                    if (penampil != null) penampil = null
                     pilihan = emptyMap()
                 }) { Text("Pindahkan") }
             },

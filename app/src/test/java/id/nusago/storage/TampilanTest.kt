@@ -167,4 +167,39 @@ class TampilanTest {
         )
         potret("9-sampah") { LayarSampah(isi, sekarang, { _, _ -> }, { _, _ -> }, {}) }
     }
+
+    private fun infoDari(f: File) = InfoFile(f.path, f.name, f.length(), f.lastModified(), jenisDari(f.name))
+
+    @Test fun penampilTeks() {
+        val f = File(tmp.newFolder("teks"), "catatan belanja.txt")
+        f.writeText("Belanja bulanan\n\n- Beras 5 kg\n- Minyak goreng 2 liter\n- Telur 1 kg\n\nTotal kira-kira Rp 350.000")
+        potret("10-penampil-teks") { LayarPenampil(infoDari(f), {}, {}) }
+    }
+
+    @Test fun penampilGambar() {
+        val d = tmp.newFolder("foto")
+        val bmp = android.graphics.Bitmap.createBitmap(1200, 800, android.graphics.Bitmap.Config.ARGB_8888)
+        val c = android.graphics.Canvas(bmp)
+        c.drawColor(0xFF257DE0.toInt())
+        c.drawCircle(600f, 400f, 250f, android.graphics.Paint().apply { color = 0xFFF2A600.toInt() })
+        val f = File(d, "IMG_20251203.png")
+        f.outputStream().use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+        File(d, "IMG_20251202.png").writeBytes(f.readBytes())
+        compose.setContent { TemaAplikasi { Surface { LayarPenampil(infoDari(f), {}, {}) } } }
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(androidx.compose.ui.test.hasContentDescription(f.name)).fetchSemanticsNodes().isNotEmpty()
+        }
+        compose.onRoot().captureRoboImage("build/outputs/roborazzi/11-penampil-gambar.png")
+    }
+
+    @Test fun penampilAudio() {
+        val f = File(tmp.newFolder("audio"), "Rekaman rapat.wav")
+        // WAV 1 detik, diam: cukup untuk memeriksa tata letak pemutar audio.
+        val data = 16_000 * 2
+        val h = java.nio.ByteBuffer.allocate(44).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        h.put("RIFF".toByteArray()).putInt(36 + data).put("WAVEfmt ".toByteArray()).putInt(16).putShort(1).putShort(1)
+            .putInt(16_000).putInt(32_000).putShort(2).putShort(16).put("data".toByteArray()).putInt(data)
+        f.writeBytes(h.array() + ByteArray(data))
+        potret("12-penampil-audio") { LayarPenampil(infoDari(f), {}, {}, daftar = listOf(infoDari(f))) }
+    }
 }

@@ -18,6 +18,11 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   saat aplikasi dibuka. Menu Tempat sampah: pulihkan, hapus permanen, kosongkan. Saran bersih: duplikat (SHA-256 isi
   file, minimal 100 KB, yang disimpan file paling lama), APK, status WhatsApp tersimpan, folder kosong (langsung
   dihapus, menolak bila ternyata ada file). Ide "file sementara" tidak dibuat (tidak bisa dikenali dengan pasti).
+- **Penampil di dalam aplikasi (pemilik 2026-12-18, "capek bolak-balik aplikasi lain").** Ketuk file: foto (cubit
+  untuk memperbesar), video dan audio (Media3 ExoPlayer), PDF (`PdfRenderer` bawaan), dan teks (512 KB pertama) tampil
+  di dalam aplikasi; geser kiri/kanan untuk file lain di folder yang sama, terbaru dulu. Word, Excel, PowerPoint, RAW,
+  dan jenis lain tetap dibuka dengan aplikasi lain (pembacanya butuh pustaka besar). Media3 menambah izin
+  `ACCESS_NETWORK_STATE`; izin itu dibuang di manifest (`tools:node="remove"`).
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -47,6 +52,8 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Saran bersih (duplikat, folder kosong), mengurangi hasil pindai setelah hapus | `hitung/Bersih.kt` |
 | Aturan tempat sampah 30 hari, indeks sampah, jalur pulih | `hitung/Sampah.kt` |
 | Pindah ke sampah, pulihkan, hapus permanen (aplikasi dan MediaStore) | `sistem/Hapus.kt` |
+| Jenis file yang bisa ditampilkan di dalam aplikasi | `hitung/Penampil.kt` |
+| Penampil foto, video, audio, PDF, teks | `ui/LayarPenampil.kt` |
 | Tata letak treemap | `hitung/Treemap.kt` |
 | Riwayat pindai dan perbandingan | `hitung/Riwayat.kt` (disimpan di `filesDir/riwayat.json`, 30 terakhir) |
 | Format ukuran, angka, tanggal | `hitung/Format.kt` |
