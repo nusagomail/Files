@@ -37,7 +37,7 @@ fun LayarAplikasi(
             Spacer(Modifier.height(8.dp))
             Text(
                 "Android hanya memberi ukuran aplikasi lain kepada aplikasi yang punya izin \"Akses penggunaan\". " +
-                    "Storage Analyzer hanya membaca ukurannya (aplikasi, data, cache).",
+                    "Files hanya membaca ukurannya (aplikasi, data, cache).",
                 style = MaterialTheme.typography.bodyLarge,
             )
             Spacer(Modifier.height(16.dp))

@@ -54,18 +54,18 @@ jobs:
           KUNCI_ALIAS: ${{ secrets.KUNCI_ALIAS }}
         run: |
           ./gradlew assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk "storage-analyzer-1.0.${NOMOR_BUILD}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "files-1.0.${NOMOR_BUILD}.apk"
 
       - uses: actions/upload-artifact@v4
         with:
-          name: storage-analyzer-1.0.${{ github.run_number }}
-          path: storage-analyzer-*.apk
+          name: files-1.0.${{ github.run_number }}
+          path: files-*.apk
 
       - name: Rilis di GitHub (hanya branch main)
         if: github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v1.0.${NOMOR_BUILD}" storage-analyzer-*.apk \
-            --title "Storage Analyzer 1.0.${NOMOR_BUILD}" \
+          gh release create "v1.0.${NOMOR_BUILD}" files-*.apk \
+            --title "Files 1.0.${NOMOR_BUILD}" \
             --notes "Build otomatis dari commit ${GITHUB_SHA::7}. Unduh file .apk di HP, lalu buka untuk memasang."

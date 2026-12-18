@@ -41,7 +41,7 @@ debug sementara yang berbeda setiap build: update harus didahului copot pasang (
 
 ## Memasang di HP
 
-1. Buka halaman Releases repo ini di HP (login GitHub karena repo privat), unduh `storage-analyzer-*.apk`.
+1. Buka halaman Releases repo ini di HP (login GitHub karena repo privat), unduh `files-*.apk` (sebelum v1.0.11 bernama `storage-analyzer-*.apk`).
 2. Buka file itu. Android meminta izin "Instal aplikasi tidak dikenal" untuk browser/Files: izinkan sekali.
 3. Buka aplikasi, beri izin "Akses semua file". Untuk ukuran aplikasi, beri juga "Akses penggunaan" dari kartu di Ringkasan.
 

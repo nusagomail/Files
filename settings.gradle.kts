@@ -14,5 +14,5 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "StorageAnalyzer"
+rootProject.name = "Files"
 include(":app")
