@@ -1,0 +1,68 @@
+# Storage Analyzer: aturan kerja untuk Claude Code
+
+Aplikasi Android untuk menganalisis penyimpanan HP, dipakai pemilik sendiri. Kotlin + Jetpack Compose (Material 3),
+minSdk 30 (Android 11), tanpa server. APK dibuat GitHub Actions dan dipasang manual (sideload), tidak lewat Play Store.
+Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
+
+## Keputusan pemilik (2026-12-18)
+
+- Android saja (iOS tidak mengizinkan aplikasi membaca penyimpanan). Cukup APK sendiri, jadi izin "Akses semua file"
+  (`MANAGE_EXTERNAL_STORAGE`), "Akses penggunaan" (`PACKAGE_USAGE_STATS`), dan `QUERY_ALL_PACKAGES` boleh dipakai.
+- **Tahap 1 (selesai): hanya melihat.** Ringkasan (bar penyimpanan per jenis + aplikasi + sistem, perubahan sejak
+  pindai sebelumnya), Folder (treemap + daftar), File (terbesar, lama > 1 tahun, saring per jenis), WhatsApp (per
+  kategori, terkirim, file terbesar), Aplikasi (aplikasi/data/cache, ketuk membuka pengaturan aplikasi).
+- **Tahap 2 (belum): membersihkan, hapus ke tempat sampah.** Media lewat tempat sampah bawaan Android
+  (`MediaStore.createTrashRequest`, 30 hari, bisa dipulihkan); file selain media ke folder sampah aplikasi dengan aturan
+  30 hari yang sama. Setiap hapus dikonfirmasi dengan jumlah file dan total ukuran. Saran bersih: duplikat (dibandingkan
+  isinya), APK lama di Download, folder kosong, file sementara.
+- Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
+
+## Aturan
+
+- **Tidak ada yang dikirim ke luar HP.** Tanpa izin `INTERNET`, tanpa analitik, tanpa server.
+- **Rumus di `hitung/`** (Kotlin murni, tanpa API Android kecuali `org.json`) dan setiap aturan punya tes di
+  `app/src/test/`. Layar (`ui/`) hanya menampilkan; akses sistem Android di `sistem/`.
+- Ukuran berbasis 1000 (1 GB = 10⁹ byte) seperti Pengaturan Android. Angka gaya Indonesia (titik ribuan, koma desimal)
+  lewat `hitung/Format.kt`. Perubahan cara hitung wajib disebut di kartu "Cara menghitung" di Ringkasan.
+- Android/data dan Android/obb tidak dipindai (tertutup sejak Android 11); ukurannya ikut di data aplikasi.
+  Android/media/<paket> dihitung sebagai file dan dikurangkan dari data aplikasinya (`dataTanpaMedia`) agar tidak dobel.
+- Tautan simbolik tidak diikuti. Penelusuran folder tanpa rekursi (folder dalam tidak menghabiskan stack).
+- Grafik: palet kategori berurutan tetap di `ui/Tema.kt` (sudah divalidasi untuk buta warna, terang dan gelap); warna
+  mengikuti jenis, bukan peringkat. Setiap grafik punya label teks (legenda/daftar), tidak hanya warna. Abu-abu untuk
+  sistem dan "file di sini"; ruang bebas = warna latar.
+- Teks antarmuka berbahasa Indonesia sehari-hari; istilah dipertahankan (cache, file, folder, APK, voice note, status).
+- Tampilan diperiksa di lebar 390 dp lewat screenshot Robolectric (`TampilanTest`). Layar baru: tambah ke tes itu.
+
+## Peta kode (`app/src/main/java/id/nusago/storage/`)
+
+| Ingin mengubah | File |
+|---|---|
+| Jenis file per ekstensi | `hitung/Jenis.kt` |
+| Pemindaian, pohon folder, file terbesar/lama | `hitung/Pemindai.kt`, `hitung/Teratas.kt` |
+| Kategori media WhatsApp | `hitung/WhatsApp.kt` |
+| Pembagian bar (jenis, aplikasi, sistem), hitung ganda media | `hitung/Pembagian.kt` |
+| Tata letak treemap | `hitung/Treemap.kt` |
+| Riwayat pindai dan perbandingan | `hitung/Riwayat.kt` (disimpan di `filesDir/riwayat.json`, 30 terakhir) |
+| Format ukuran, angka, tanggal | `hitung/Format.kt` |
+| Izin, ukuran memori, ukuran aplikasi, buka file | `sistem/Sistem.kt`, `res/xml/berkas.xml` (FileProvider) |
+| Alur pindai dan keadaan layar | `PenyimpananViewModel.kt` |
+| Navigasi bawah dan tab | `MainActivity.kt` |
+| Layar | `ui/Layar*.kt`; komponen bersama `ui/Komponen.kt`; warna `ui/Tema.kt` |
+| Ikon aplikasi | `res/drawable/ikon_depan.xml`, `res/mipmap-anydpi/ic_launcher.xml` |
+| Build APK dan rilis | `.github/workflows/apk.yml`, `app/build.gradle.kts` |
+
+## Perintah
+
+```bash
+./gradlew testDebugUnitTest          # semua tes (rumus + render layar)
+./gradlew recordRoborazziDebug       # screenshot layar ke app/build/outputs/roborazzi/
+./gradlew assembleRelease            # APK rilis (kunci dari env KUNCI_*, tanpa itu kunci debug)
+./gradlew lintDebug                  # lint
+```
+
+Sebelum menyatakan selesai: tes lulus, `assembleRelease` berhasil, dan screenshot layar yang diubah sudah dilihat.
+Emulator tidak tersedia di sesi cloud (tanpa KVM), jadi perilaku di HP sungguhan dicek pemilik.
+
+## Git
+
+Commit kecil dengan pesan berbahasa Indonesia yang menjelaskan perubahan untuk pemilik. Push ke `main` membuat rilis APK.
