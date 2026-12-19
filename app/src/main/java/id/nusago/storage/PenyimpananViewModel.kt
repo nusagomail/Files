@@ -81,12 +81,28 @@ data class Keadaan(
     val versiBerkas: Int = 0,
     /** Keterangan pekerjaan yang sedang berjalan (mis. "Menyalin 1,2 GB…"). */
     val proses: String? = null,
+    /** Proses yang sedang berjalan bisa dibatalkan (kompres video). */
+    val bisaBatal: Boolean = false,
+    /** Hasil kompres yang menunggu keputusan: buang file asli ke sampah atau simpan keduanya. */
+    val ringkasanKompres: RingkasanKompres? = null,
 ) {
     /** Ukuran tempat sampah: dari daftar sampah bila sudah dimuat, bila belum dari hasil pindai. */
     val ukuranSampah: Long get() = sampah?.ukuran ?: (hasil?.sampahMedia ?: 0)
 
     val hasil: HasilPindai? get() = (status as? StatusPindai.Selesai)?.hasil ?: hasilTerakhir
 }
+
+data class RingkasanKompres(
+    val judul: String,
+    /** File asli yang berhasil dikompres (calon dibuang ke sampah). */
+    val asli: List<InfoFile>,
+    val ukuranAsli: Long,
+    val ukuranHasil: Long,
+    /** Nama file hasil. */
+    val hasil: List<String>,
+    /** File yang dilewati beserta alasannya. */
+    val catatan: List<String>,
+)
 
 class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     private val _keadaan = MutableStateFlow(Keadaan())
@@ -405,20 +421,75 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     fun batalPapan() = _keadaan.update { it.copy(papan = null) }
 
     /** Menjalankan pekerjaan file di latar, lalu memberi pesan dan memindai ulang diam-diam. */
-    private fun kerjakan(proses: String, kerja: suspend () -> String) {
+    private var tugasProses: Job? = null
+
+    private fun kerjakan(proses: String, bisaBatal: Boolean = false, kerja: suspend () -> String?) {
         if (_keadaan.value.sibuk) return
-        viewModelScope.launch {
-            _keadaan.update { it.copy(sibuk = true, proses = proses) }
+        tugasProses = viewModelScope.launch {
+            _keadaan.update { it.copy(sibuk = true, proses = proses, bisaBatal = bisaBatal) }
             val teks = try {
                 kerja()
+            } catch (e: CancellationException) {
+                "Dibatalkan"
             } catch (e: Exception) {
                 e.message ?: e.javaClass.simpleName
             } finally {
-                _keadaan.update { it.copy(sibuk = false, proses = null, versiBerkas = it.versiBerkas + 1) }
+                _keadaan.update { it.copy(sibuk = false, proses = null, bisaBatal = false, versiBerkas = it.versiBerkas + 1) }
             }
-            pesan(teks)
+            teks?.let(::pesan)
             segarkan()
         }
+    }
+
+    fun batalProses() {
+        tugasProses?.cancel()
+    }
+
+    private fun prosesTeks(teks: String) = _keadaan.update { it.copy(proses = teks) }
+
+    /** Mengompres video satu per satu ke H.265; file asli tetap ada sampai pemilik memutuskan. */
+    fun kompresVideo(file: List<InfoFile>) {
+        val ctx = getApplication<Application>()
+        val video = file.filter { !it.folder && it.jenis == Jenis.VIDEO }
+        if (video.isEmpty()) return
+        kerjakan("Menyiapkan kompres video…", bisaBatal = true) {
+            if (!bisaH265()) return@kerjakan "HP ini tidak punya encoder H.265, jadi video tidak bisa dikompres"
+            val berhasil = mutableListOf<Pair<InfoFile, File>>()
+            val catatan = mutableListOf<String>()
+            video.forEachIndexed { i, f ->
+                val awal = "Mengompres ${i + 1} dari ${video.size}: ${f.nama}"
+                prosesTeks(awal)
+                try {
+                    val h = kompresVideo(ctx, File(f.jalur)) { persen -> prosesTeks("$awal ($persen%)") }
+                    if (h.hasil != null) berhasil += f to h.hasil else catatan += "${f.nama}: ${h.alasan}"
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    catatan += "${f.nama}: ${e.message ?: "gagal"}"
+                }
+            }
+            if (berhasil.isEmpty()) return@kerjakan catatan.joinToString("\n").ifEmpty { "Tidak ada video yang dikompres" }
+            _keadaan.update {
+                it.copy(
+                    ringkasanKompres = RingkasanKompres(
+                        judul = "${berhasil.size} video dikompres",
+                        asli = berhasil.map { it.first },
+                        ukuranAsli = berhasil.sumOf { it.first.ukuran },
+                        ukuranHasil = berhasil.sumOf { it.second.length() },
+                        hasil = berhasil.map { it.second.name },
+                        catatan = catatan,
+                    ),
+                )
+            }
+            null
+        }
+    }
+
+    /** Keputusan setelah kompres: buang file asli ke tempat sampah atau simpan keduanya. */
+    fun selesaiKompres(buangAsli: Boolean) {
+        val r = _keadaan.value.ringkasanKompres ?: return
+        _keadaan.update { it.copy(ringkasanKompres = null) }
+        if (buangAsli) hapus(r.asli)
     }
 
     fun tempel(tujuan: String) {

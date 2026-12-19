@@ -154,6 +154,12 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                                         onClick = { menuLain = false; gantiNama = daftar.single() },
                                     )
                                     DropdownMenuItem(
+                                        text = { Text("Kompres video") },
+                                        leadingIcon = { Icon(Icons.Outlined.Compress, null) },
+                                        enabled = !k.sibuk && daftar.all { !it.folder && it.jenis == Jenis.VIDEO },
+                                        onClick = { menuLain = false; vm.kompresVideo(daftar); pilihan = emptyMap() },
+                                    )
+                                    DropdownMenuItem(
                                         text = { Text("Bagikan") },
                                         leadingIcon = { Icon(Icons.Outlined.Share, null) },
                                         enabled = daftar.none { it.folder },
@@ -197,7 +203,10 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                 }
                 k.proses?.let { p ->
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp)) {
-                        Text(p, style = MaterialTheme.typography.bodySmall)
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(p, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            if (k.bisaBatal) TextButton(onClick = vm::batalProses) { Text("Batal") }
+                        }
                         LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 4.dp))
                     }
                 }
@@ -296,6 +305,7 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
             onOk = { vm.gantiNama(f, it); gantiNama = null; pilihan = emptyMap() },
         )
     }
+    k.ringkasanKompres?.let { r -> DialogKompres(r, onBuang = { vm.selesaiKompres(true) }, onSimpan = { vm.selesaiKompres(false) }) }
     konfirmasi?.let { daftar ->
         AlertDialog(
             onDismissRequest = { konfirmasi = null },

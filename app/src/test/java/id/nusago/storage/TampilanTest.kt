@@ -259,4 +259,17 @@ class TampilanTest {
         )
         potret("18-ram") { LayarRam(InfoRam(8 * GB, 2_600 * MB, false), latar, true, "saya", {}, {}) }
     }
+
+    @Test fun dialogKompres() {
+        val h = contoh()
+        val r = RingkasanKompres(
+            judul = "2 video dikompres",
+            asli = h.terbesar.take(2),
+            ukuranAsli = 4_800 * MB,
+            ukuranHasil = 1_900 * MB,
+            hasil = listOf("VID_20251203_101500 (kecil).mp4", "Film keluarga (kecil).mp4"),
+            catatan = listOf("VID-20251101-WA0003.mp4: sudah hemat, tidak bisa lebih kecil tanpa turun kualitas"),
+        )
+        potret("19-dialog-kompres") { DialogKompres(r, {}, {}) }
+    }
 }

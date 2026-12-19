@@ -39,6 +39,12 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   kamera/mikrofon/lokasi/SMS/kontak/log panggilan; ketuk membuka info aplikasi untuk dicabut sendiri. RAM: hanya info
   terpakai/tersedia dan aplikasi yang paling lama menjalankan layanan latar 3 hari terakhir, **tanpa tombol
   "bersihkan RAM"** (aplikasi tidak bisa menutup aplikasi lain sejak Android 8 dan menutup paksa memboroskan baterai).
+- **Kompres video (pemilik 2026-12-19, "video penting, kalau dihapus repot").** Pilih video lalu Lainnya → Kompres
+  video: dikodekan ulang ke H.265 dengan resolusi tetap dan suara disalin (Media3 Transformer, encoder HP). Bitrate
+  tujuan = lebar × tinggi × fps (maks 60) × 0,1, minimal 2 Mbps; video yang bitratenya tidak lebih dari 1,25 kali
+  tujuan dilewati (mis. video WhatsApp), hasil yang hematnya kurang dari 10% dibuang. Hasil "<nama> (kecil).mp4" di
+  sebelah aslinya; file asli baru ke tempat sampah setelah pemilik memilih "Buang asli". Kompres tetap lossy (tidak
+  ada kompres video tanpa turun kualitas sama sekali). **ZIP ditolak pemilik**: jangan ditambahkan. Foto belum.
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -77,6 +83,8 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Aturan pemeriksaan keamanan (tingkat, alasan, toko resmi), aktif di latar | `hitung/Keamanan.kt`, `hitung/Ram.kt` |
 | Membaca izin, akses khusus, pemasang, RAM, pemakaian latar | `sistem/Keamanan.kt` |
 | Layar Keamanan dan RAM | `ui/LayarKeamanan.kt`, `ui/LayarRam.kt` |
+| Aturan kompres video (bitrate tujuan, layak disimpan, nama hasil) | `hitung/Kompres.kt` |
+| Menjalankan kompres video (Media3 Transformer) | `sistem/Kompres.kt`, dialog hasil `ui/DialogKompres.kt` |
 | Tata letak treemap | `hitung/Treemap.kt` |
 | Riwayat pindai dan perbandingan | `hitung/Riwayat.kt` (disimpan di `filesDir/riwayat.json`, 30 terakhir) |
 | Format ukuran, angka, tanggal | `hitung/Format.kt` |
