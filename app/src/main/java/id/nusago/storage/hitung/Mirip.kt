@@ -8,7 +8,18 @@ const val TINGGI_SIDIK = 8
 const val AMBANG_MIRIP = 5
 
 /** Selisih durasi video maksimal agar dianggap video yang sama (milidetik). */
-const val SELISIH_DURASI = 1_500L
+const val SELISIH_DURASI = 1_000L
+
+/**
+ * Pemastian (pemilik 2026-12-19: bukti transfer, logo, dan screenshot web sempat dianggap mirip). dHash 64 bit
+ * hanya penyaring awal: screenshot dari aplikasi yang sama hampir selalu punya dHash sama. Setiap pasangan calon
+ * dibandingkan lagi sebagai gambar abu-abu [SISI_KECIL] x [SISI_KECIL] (rata-rata area). Salinan yang diperkecil
+ * atau dikompres ulang berbeda paling banyak sekitar 15 per piksel; screenshot dengan angka atau tanggal lain
+ * berbeda puluhan di bagian yang berubah. Satu piksel saja yang lewat [MAKS_BEDA_PIKSEL] berarti bukan kembar.
+ */
+const val SISI_KECIL = 96
+const val MAKS_BEDA_PIKSEL = 28
+const val MAKS_BEDA_RATA = 3.0
 
 /** Foto lebih kecil dari ini (ikon, stiker, gambar kecil) tidak diperiksa. */
 const val MIN_FOTO_MIRIP = 50_000L
@@ -66,27 +77,83 @@ fun mirip(a: SidikMirip, b: SidikMirip): Boolean {
 }
 
 /**
+ * Gambar abu-abu [sisi] x [sisi] (0–255) dari piksel ARGB [lebar] x [tinggi], rata-rata area yang tepat (tepi kotak
+ * boleh jatuh di tengah piksel), agar gambar yang sama dengan ukuran berbeda menghasilkan nilai yang sama.
+ */
+fun gambarKecil(argb: IntArray, lebar: Int, tinggi: Int, sisi: Int = SISI_KECIL): ByteArray {
+    require(argb.size == lebar * tinggi && lebar > 0 && tinggi > 0)
+    // Gambar integral: I[y][x] = jumlah abu-abu piksel di atas-kiri (x, y).
+    val w1 = lebar + 1
+    val integral = DoubleArray(w1 * (tinggi + 1))
+    for (y in 0 until tinggi) {
+        var baris = 0.0
+        for (x in 0 until lebar) {
+            val c = argb[y * lebar + x]
+            baris += (((c shr 16) and 0xFF) * 299 + ((c shr 8) and 0xFF) * 587 + (c and 0xFF) * 114) / 1000.0
+            integral[(y + 1) * w1 + x + 1] = integral[y * w1 + x + 1] + baris
+        }
+    }
+    fun di(y: Double, x: Double): Double {
+        val y0 = y.toInt().coerceAtMost(tinggi - 1); val x0 = x.toInt().coerceAtMost(lebar - 1)
+        val fy = y - y0; val fx = x - x0
+        val a = integral[y0 * w1 + x0]; val b = integral[y0 * w1 + x0 + 1]
+        val c = integral[(y0 + 1) * w1 + x0]; val d = integral[(y0 + 1) * w1 + x0 + 1]
+        return a * (1 - fy) * (1 - fx) + b * (1 - fy) * fx + c * fy * (1 - fx) + d * fy * fx
+    }
+    val hasil = ByteArray(sisi * sisi)
+    val sx = lebar.toDouble() / sisi; val sy = tinggi.toDouble() / sisi
+    for (j in 0 until sisi) for (i in 0 until sisi) {
+        val y0 = j * sy; val y1 = (j + 1) * sy; val x0 = i * sx; val x1 = (i + 1) * sx
+        val jumlah = di(y1, x1) - di(y0, x1) - di(y1, x0) + di(y0, x0)
+        hasil[j * sisi + i] = Math.round(jumlah / (sx * sy)).toInt().coerceIn(0, 255).toByte()
+    }
+    return hasil
+}
+
+/** Dua gambar kecil sama di mata: tidak ada piksel yang beda lebih dari [MAKS_BEDA_PIKSEL], rata-rata kecil. */
+fun gambarSama(a: ByteArray, b: ByteArray): Boolean {
+    if (a.size != b.size) return false
+    var total = 0L
+    for (i in a.indices) {
+        val d = kotlin.math.abs((a[i].toInt() and 0xFF) - (b[i].toInt() and 0xFF))
+        if (d > MAKS_BEDA_PIKSEL) return false
+        total += d
+    }
+    return total.toDouble() / a.size <= MAKS_BEDA_RATA
+}
+
+/** Pasangan (i, j) yang lolos penyaring awal [mirip]; hanya ini yang perlu dipastikan dengan [gambarSama]. */
+fun pasanganCalon(daftar: List<SidikMirip>, dibatalkan: () -> Boolean = { false }): List<Pair<Int, Int>> {
+    val hasil = ArrayList<Pair<Int, Int>>()
+    val perJenis = daftar.indices.groupBy { daftar[it].file.jenis }
+    for (idx in perJenis.values) {
+        for (p in idx.indices) {
+            if (p % 256 == 0 && dibatalkan()) throw DibatalkanException()
+            for (q in p + 1 until idx.size) if (mirip(daftar[idx[p]], daftar[idx[q]])) hasil += idx[p] to idx[q]
+        }
+    }
+    return hasil
+}
+
+/**
  * Mengelompokkan foto dan video yang mirip. Setiap kelompok diurutkan agar yang pertama disimpan:
  * resolusi terbesar, lalu ukuran file terbesar (kualitas lebih baik), lalu yang paling lama.
  */
-fun kelompokMirip(daftar: List<SidikMirip>, dibatalkan: () -> Boolean = { false }): List<Duplikat> {
+fun kelompokMirip(
+    daftar: List<SidikMirip>,
+    sama: (Int, Int) -> Boolean = { _, _ -> true },
+    dibatalkan: () -> Boolean = { false },
+): List<Duplikat> {
     val induk = IntArray(daftar.size) { it }
     fun akar(i: Int): Int {
         var x = i
         while (induk[x] != x) { induk[x] = induk[induk[x]]; x = induk[x] }
         return x
     }
-    // Dibandingkan per jenis saja agar foto tidak dibandingkan dengan video.
-    val perJenis = daftar.indices.groupBy { daftar[it].file.jenis }
-    for (idx in perJenis.values) {
-        for (p in idx.indices) {
-            if (p % 256 == 0 && dibatalkan()) throw DibatalkanException()
-            val i = idx[p]
-            for (q in p + 1 until idx.size) {
-                val j = idx[q]
-                if (mirip(daftar[i], daftar[j])) induk[akar(i)] = akar(j)
-            }
-        }
+    for ((n, pasangan) in pasanganCalon(daftar, dibatalkan).withIndex()) {
+        if (n % 256 == 0 && dibatalkan()) throw DibatalkanException()
+        val (i, j) = pasangan
+        if (akar(i) != akar(j) && sama(i, j)) induk[akar(i)] = akar(j)
     }
     return daftar.indices.groupBy { akar(it) }.values
         .filter { it.size >= 2 }

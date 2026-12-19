@@ -59,4 +59,46 @@ class MiripTest {
         )
         assertEquals(listOf("besar.jpg", "v.mp4"), calonMirip(semua).map { it.nama })
     }
+
+    /** "Screenshot" putih [w] x [h] dengan kotak hitam (x0, y0, x1, y1) dalam pecahan 0–1, seperti teks dan tombol. */
+    private fun layar(w: Int, h: Int, vararg kotak: DoubleArray): IntArray {
+        val px = IntArray(w * h) { 0xFFFFFFFF.toInt() }
+        for (k in kotak) for (y in Math.round(k[1] * h).toInt() until Math.round(k[3] * h).toInt()) for (x in Math.round(k[0] * w).toInt() until Math.round(k[2] * w).toInt()) {
+            px[y * w + x] = 0xFF000000.toInt()
+        }
+        return px
+    }
+
+    private val tataLetak = arrayOf(
+        doubleArrayOf(0.0, 0.0, 1.0, 0.04), // bilah atas
+        doubleArrayOf(0.35, 0.25, 0.65, 0.29), // judul
+        doubleArrayOf(0.1, 0.40, 0.5, 0.42), doubleArrayOf(0.1, 0.45, 0.5, 0.47), // label
+    )
+
+    @Test fun salinanDiperkecilTetapKembar() {
+        val asli = gambarKecil(layar(1080, 2400, *tataLetak, doubleArrayOf(0.3, 0.32, 0.6, 0.35)), 1080, 2400)
+        val kecil = gambarKecil(layar(720, 1600, *tataLetak, doubleArrayOf(0.3, 0.32, 0.6, 0.35)), 720, 1600)
+        assertTrue(gambarSama(asli, kecil))
+    }
+
+    @Test fun buktiTransferDenganAngkaLainBukanKembar() {
+        // Tata letak sama, hanya satu "angka" (kotak kecil) berbeda tempat: dHash-nya sama, gambar kecilnya tidak.
+        val a = layar(1080, 2400, *tataLetak, doubleArrayOf(0.30, 0.32, 0.34, 0.335))
+        val b = layar(1080, 2400, *tataLetak, doubleArrayOf(0.40, 0.32, 0.44, 0.335))
+        assertFalse(gambarSama(gambarKecil(a, 1080, 2400), gambarKecil(b, 1080, 2400)))
+    }
+
+    @Test fun logoBerbedaDiLatarPutihBukanKembar() {
+        val a = layar(800, 800, doubleArrayOf(0.3, 0.3, 0.7, 0.5))
+        val b = layar(800, 800, doubleArrayOf(0.3, 0.5, 0.7, 0.7))
+        assertFalse(gambarSama(gambarKecil(a, 800, 800), gambarKecil(b, 800, 800)))
+    }
+
+    @Test fun calonYangTidakLolosPemastianTidakDikelompokkan() {
+        val h = dHash(gambar())
+        val daftar = listOf(SidikMirip(f("a.png", 200_000), h, 1080, 2400), SidikMirip(f("b.png", 210_000), h, 1080, 2400))
+        assertEquals(listOf(0 to 1), pasanganCalon(daftar))
+        assertTrue(kelompokMirip(daftar, sama = { _, _ -> false }).isEmpty())
+        assertEquals(1, kelompokMirip(daftar, sama = { _, _ -> true }).size)
+    }
 }

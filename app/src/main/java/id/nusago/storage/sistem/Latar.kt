@@ -14,7 +14,7 @@ import id.nusago.storage.MainActivity
 import id.nusago.storage.R
 
 /**
- * Menjaga pekerjaan panjang (cari duplikat, foto & video mirip, kompres video) tetap jalan saat layar mati atau
+ * Menjaga pekerjaan panjang (cari duplikat, foto & video kembar, kompres video) tetap jalan saat layar mati atau
  * pindah aplikasi. Tanpa ini Android membekukan atau menutup aplikasi di latar, dan pencarian berhenti di tengah.
  * Pekerjaannya sendiri tetap di ViewModel; layanan ini hanya menandai aplikasi sedang bekerja (notifikasi berjalan)
  * dan menahan CPU tetap hidup. Tidak ada yang dikirim ke luar HP.

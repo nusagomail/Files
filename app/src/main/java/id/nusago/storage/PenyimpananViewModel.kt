@@ -128,6 +128,9 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     private var tugasMirip: Job? = null
     private var sampahDibersihkan = false
     /** Sidik dan SHA-256 yang sudah dihitung, agar pencarian yang terhenti atau diulang melanjutkan, bukan mulai dari nol. */
+    /** Gambar kecil pemastian foto & video kembar, satu berkas per file (kunci: jalur, ukuran, waktu ubah). */
+    private val folderKecil by lazy { File(getApplication<Application>().cacheDir, "kembar") }
+
     private val ingatan by lazy { Ingatan(File(app.filesDir, "ingatan-sidik.txt")) }
 
     /** Dipanggil setiap layar tampil lagi (mis. kembali dari Pengaturan izin). */
@@ -437,7 +440,7 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         val total = calon.size.toLong()
         tugasMirip = viewModelScope.launch {
             _keadaan.update { it.copy(mirip = StatusDuplikat.Mencari(0, total)) }
-            LayananLatar.mulai(ctx, "mirip", "Mencari foto & video mirip…")
+            LayananLatar.mulai(ctx, "mirip", "Mencari foto & video kembar…")
             // Pembacaan file berjalan di luar tugas ini: bila satu video macet di dalam pembaca Android, tugas tidak
             // ikut menunggu (dilewati setelah BATAS_BACA_MIRIP) dan pencarian jalan terus.
             val pembaca = CoroutineScope(Dispatchers.IO + SupervisorJob())
@@ -471,7 +474,37 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                             }
                         }
                     }
-                    kelompokMirip(sidik.filterNotNull(), dibatalkan = { !isActive })
+                    // Tahap 2: setiap pasangan calon dipastikan dengan gambar kecil yang lebih rinci.
+                    val daftar = sidik.filterNotNull()
+                    val pasangan = pasanganCalon(daftar, dibatalkan = { !isActive })
+                    val perlu = pasangan.flatMap { listOf(it.first, it.second) }.distinct()
+                    val kecil = arrayOfNulls<ByteArray>(daftar.size)
+                    val totalPasti = perlu.size.toLong()
+                    val sudah = AtomicInteger()
+                    coroutineScope {
+                        for (i in perlu) launch {
+                            sekaligus.withPermit {
+                                ensureActive()
+                                val f = daftar[i].file
+                                val berkas = File(folderKecil, Ingatan.kunci("kecil", f).sha1() + ".bin")
+                                kecil[i] = berkas.takeIf { it.length() == (SISI_KECIL * SISI_KECIL).toLong() }?.readBytes() ?: run {
+                                    val baca = pembaca.async { bacaGambarKecil(f) }
+                                    val g = withTimeoutOrNull(BATAS_BACA_MIRIP) { baca.await() }
+                                    if (g == null && baca.isActive) baca.cancel()
+                                    g?.also { runCatching { folderKecil.mkdirs(); berkas.writeBytes(it) } }
+                                }
+                            }
+                            val n = sudah.incrementAndGet().toLong()
+                            if (jam.sudah(400) || n == totalPasti) {
+                                _keadaan.update { it.copy(mirip = StatusDuplikat.Mencari(n, totalPasti)) }
+                                LayananLatar.kabar(ctx, "Memastikan yang kembar: ${formatAngka(n)} dari ${formatAngka(totalPasti)}", n, totalPasti)
+                            }
+                        }
+                    }
+                    kelompokMirip(daftar, sama = { i, j ->
+                        val a = kecil[i]; val b = kecil[j]
+                        a != null && b != null && gambarSama(a, b)
+                    }, dibatalkan = { !isActive })
                 }
                 _keadaan.update { it.copy(mirip = StatusDuplikat.Selesai(d)) }
             } catch (e: CancellationException) {
@@ -670,3 +703,6 @@ private class Jam {
         return kini - lalu >= ms && a.compareAndSet(lalu, kini)
     }
 }
+
+private fun String.sha1(): String =
+    java.security.MessageDigest.getInstance("SHA-1").digest(toByteArray()).joinToString("") { "%02x".format(it) }

@@ -66,17 +66,17 @@ fun LayarSaran(
         )
         bagianDuplikat(
             kunci = "mirip",
-            judul = "Foto & video mirip",
-            penjelasan = "Mencari foto dan video yang sama walau ukuran filenya berbeda, misalnya yang dikirim ulang lewat WhatsApp, " +
-                "diunduh lagi, atau dikompres. Gambarnya dibandingkan, bukan isi filenya. Foto beruntun yang sangat mirip bisa ikut " +
-                "masuk, jadi periksa dulu sebelum membuang. Tetap jalan saat layar mati; yang sudah diperiksa diingat, dan file " +
-                "yang rusak dilewati.",
-            tombol = "Cari foto & video mirip",
+            judul = "Foto & video kembar",
+            penjelasan = "Mencari foto dan video yang sama persis di mata walau ukuran filenya berbeda, misalnya yang dikirim ulang lewat " +
+                "WhatsApp, diunduh lagi, atau dikompres. Setiap pasangan dibandingkan piksel demi piksel: screenshot, bukti " +
+                "transfer, atau logo yang isinya berbeda tidak dianggap kembar. Tetap periksa sebelum membuang. Tetap jalan saat " +
+                "layar mati; yang sudah diperiksa diingat, dan file yang rusak dilewati.",
+            tombol = "Cari foto & video kembar",
             bisaMulai = true,
             status = mirip,
             teksMencari = { "Memeriksa ${formatAngka(it.dibaca)} dari ${formatAngka(it.total)} foto & video…" },
             teksSimpan = "Yang disimpan: resolusi paling besar, lalu file paling besar (kualitas paling baik).",
-            labelGrup = "file mirip",
+            labelGrup = "file kembar",
             onMulai = onCariMirip, onBatal = onBatalMirip,
             pemilih = pemilih, onFile = onFile, terbuka = terbuka, jenisDipilih = jenisMirip,
         )

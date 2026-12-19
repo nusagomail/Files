@@ -49,14 +49,17 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   Terbesar, Terkecil, Nama A–Z/Z–A; Kategori dan Cari juga saringan waktu (hari ini, 7/30 hari, tahun ini, > 1 tahun)
   dan ukuran (< 1 MB, 1–100 MB, 100 MB–1 GB, > 1 GB), Cari juga jenis (tanpa kata kunci = menjelajah semua file yang
   cocok, paling banyak 500 ditampilkan). Duplikat isi sama persis tetap SHA-256 untuk semua jenis, hasilnya bisa
-  disaring per jenis. "Foto & video mirip": dHash 64 bit dari gambar kecil (video: bingkai tengah, durasi selisih
-  maks 1,5 detik), beda maks 5 bit, rasio sisi sama; yang disimpan resolusi terbesar lalu file terbesar. Foto beruntun
-  bisa ikut masuk, jadi pemilik memeriksa sebelum membuang (tetap lewat tempat sampah).
+  disaring per jenis. "Foto & video kembar" (dulu "mirip"): dHash 64 bit dari gambar kecil (video: bingkai tengah, durasi selisih
+  maks 1 detik), beda maks 5 bit, rasio sisi sama, hanya sebagai penyaring. Setiap pasangan calon dipastikan dengan
+  gambar abu-abu 96 x 96 (rata-rata area; video: bingkai tepat di tengah): tidak ada piksel yang beda lebih dari 28 dan
+  rata-rata maks 3 (pemilik 2026-12-19: bukti transfer, logo, dan screenshot web sempat dianggap mirip; yang dicari
+  hanya yang double). Gambar 96 x 96 disimpan di `cacheDir/kembar`. Yang disimpan resolusi terbesar lalu file terbesar;
+  pemilik tetap memeriksa sebelum membuang (lewat tempat sampah).
 - **Pekerjaan panjang tetap jalan di latar (pemilik 2026-12-19, "sering berhenti tengah jalan").** Cari duplikat,
-  foto & video mirip, dan kompres video berjalan bersama layanan latar dengan notifikasi kemajuan
+  foto & video kembar, dan kompres video berjalan bersama layanan latar dengan notifikasi kemajuan
   (`sistem/Latar.kt`, tipe `dataSync`, wake lock paling lama 3 jam); izin notifikasi diminta saat pekerjaan dimulai
   (ditolak pun tetap jalan). Sidik foto/video dan SHA-256 disimpan di `filesDir/ingatan-sidik.txt` (`hitung/Ingatan.kt`,
-  kunci jalur + ukuran + waktu ubah), jadi pencarian yang terhenti atau diulang melanjutkan. Foto & video mirip dibaca
+  kunci jalur + ukuran + waktu ubah), jadi pencarian yang terhenti atau diulang melanjutkan. Foto & video kembar dibaca
   4 sekaligus; file yang tidak terbaca dalam 15 detik dilewati dan diingat sebagai tak terbaca sampai file berubah.
   Pindai ulang di tengah pencarian menghentikan lalu mengulang pencarian dengan hasil baru.
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
@@ -86,7 +89,7 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Kategori media WhatsApp | `hitung/WhatsApp.kt` |
 | Pembagian bar (jenis, aplikasi, sistem, tempat sampah), hitung ganda media | `hitung/Pembagian.kt` |
 | Saran bersih (duplikat, folder kosong), mengurangi hasil pindai setelah hapus | `hitung/Bersih.kt` |
-| Foto & video mirip (dHash, pengelompokan) dan membaca sidiknya | `hitung/Mirip.kt`, `sistem/Mirip.kt` |
+| Foto & video kembar (dHash penyaring, pemastian piksel 96 x 96, pengelompokan) dan membacanya | `hitung/Mirip.kt`, `sistem/Mirip.kt` |
 | Ingatan sidik/SHA-256 antarpencarian; layanan latar dan notifikasi kemajuan | `hitung/Ingatan.kt`, `sistem/Latar.kt` |
 | Urutan dan saringan (waktu, ukuran, jenis), bar saringan | `hitung/Operasi.kt` (`Urutan`), `hitung/Saring.kt`, `ui/Saring.kt` |
 | Aturan tempat sampah 30 hari, indeks sampah, jalur pulih | `hitung/Sampah.kt` |
