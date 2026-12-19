@@ -62,6 +62,11 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   kunci jalur + ukuran + waktu ubah), jadi pencarian yang terhenti atau diulang melanjutkan. Foto & video kembar dibaca
   4 sekaligus; file yang tidak terbaca dalam 15 detik dilewati dan diingat sebagai tak terbaca sampai file berubah.
   Pindai ulang di tengah pencarian menghentikan lalu mengulang pencarian dengan hasil baru.
+- **Tidak memindai otomatis lagi (pemilik 2026-12-19, "ngulang mulu prosesnya").** Hasil pindai disimpan di
+  `filesDir/hasil-pindai.bin` dan hasil cari duplikat/kembar di `filesDir/hasil-cari.txt` (`hitung/Simpanan.kt`);
+  saat aplikasi dibuka, hasil terakhir langsung tampil. Pindai penuh hanya saat pertama kali (belum ada simpanan) atau
+  pemilik menekan "Pindai ulang". Setelah salin/pindah/ganti nama/hapus, pembaruan berjalan diam-diam tanpa tanda
+  memindai, dan hasil cari tetap ada (hanya file yang tidak ada lagi dibuang).
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -106,6 +111,7 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Aturan kompres video (bitrate tujuan, layak disimpan, nama hasil) | `hitung/Kompres.kt` |
 | Menjalankan kompres video (Media3 Transformer) | `sistem/Kompres.kt`, dialog hasil `ui/DialogKompres.kt` |
 | Tata letak treemap | `hitung/Treemap.kt` |
+| Simpan/baca hasil pindai dan hasil cari di HP | `hitung/Simpanan.kt` |
 | Riwayat pindai dan perbandingan | `hitung/Riwayat.kt` (disimpan di `filesDir/riwayat.json`, 30 terakhir) |
 | Format ukuran, angka, tanggal | `hitung/Format.kt` |
 | Izin, ukuran memori, ukuran aplikasi, buka file | `sistem/Sistem.kt`, `res/xml/berkas.xml` (FileProvider) |

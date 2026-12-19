@@ -22,6 +22,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -122,6 +125,10 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     val keadaan: StateFlow<Keadaan> = _keadaan
 
     private val berkasRiwayat = File(app.filesDir, "riwayat.json")
+    /** Hasil pindai terakhir dan hasil cari duplikat/kembar, agar tidak dipindai ulang setiap aplikasi dibuka. */
+    private val berkasHasil = File(app.filesDir, "hasil-pindai.bin")
+    private val berkasCari = File(app.filesDir, "hasil-cari.txt")
+    private var sudahMuat = false
     private val sampahAplikasi by lazy { SampahAplikasi(app) }
     private var tugas: Job? = null
     private var tugasDuplikat: Job? = null
@@ -132,6 +139,55 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     private val folderKecil by lazy { File(getApplication<Application>().cacheDir, "kembar") }
 
     private val ingatan by lazy { Ingatan(File(app.filesDir, "ingatan-sidik.txt")) }
+
+    init {
+        // Setiap hasil pindai atau hasil cari berubah (pindai, hapus, salin, cari), simpan ke HP setelah tenang 2 detik.
+        @OptIn(kotlinx.coroutines.FlowPreview::class)
+        viewModelScope.launch {
+            _keadaan.map { Triple(it.hasil, it.duplikat, it.mirip) }
+                .distinctUntilChanged { a, b -> a.first === b.first && a.second === b.second && a.third === b.third }
+                .debounce(2_000)
+                .collect { (h, dup, mirip) -> if (h != null && sudahMuat) withContext(Dispatchers.IO) { simpanKeHp(h, dup, mirip) } }
+        }
+    }
+
+    private fun simpanKeHp(h: HasilPindai, dup: StatusDuplikat, mirip: StatusDuplikat) {
+        runCatching {
+            val sementara = File(berkasHasil.path + ".tmp")
+            sementara.outputStream().use { simpanHasil(h, it) }
+            sementara.renameTo(berkasHasil)
+            val teks = buildString {
+                (dup as? StatusDuplikat.Selesai)?.let { append("#duplikat\n").append(kelompokKeTeks(it.kelompok)).append('\n') }
+                (mirip as? StatusDuplikat.Selesai)?.let { append("#kembar\n").append(kelompokKeTeks(it.kelompok)).append('\n') }
+            }
+            File(berkasCari.path + ".tmp").apply { writeText(teks); renameTo(berkasCari) }
+        }
+    }
+
+    /** Membuka hasil pindai terakhir dari HP; bila tidak ada atau rusak, memindai. */
+    private fun muatAtauPindai() {
+        viewModelScope.launch {
+            _keadaan.update { it.copy(status = StatusPindai.Memindai(0, "")) }
+            val muat = withContext(Dispatchers.IO) {
+                val h = berkasHasil.takeIf { it.exists() }?.inputStream()?.use { bacaHasil(it) } ?: return@withContext null
+                val cari = berkasCari.takeIf { it.exists() }?.readText().orEmpty()
+                fun bagian(nama: String) = cari.substringAfter("#$nama\n", "").substringBefore("\n#")
+                    .takeIf { "#$nama\n" in cari }?.let { StatusDuplikat.Selesai(kelompokDariTeks(it, h.semua)) }
+                Triple(h, bagian("duplikat"), bagian("kembar"))
+            }
+            sudahMuat = true
+            if (muat == null) {
+                _keadaan.update { it.copy(status = StatusPindai.Belum) }
+                pindaiUlang()
+                return@launch
+            }
+            val (h, dup, mirip) = muat
+            _keadaan.update {
+                it.copy(status = StatusPindai.Selesai(h), hasilTerakhir = h, duplikat = dup ?: StatusDuplikat.Belum, mirip = mirip ?: StatusDuplikat.Belum)
+            }
+            muatAplikasi(simpan = false)
+        }
+    }
 
     /** Dipanggil setiap layar tampil lagi (mis. kembali dari Pengaturan izin). */
     fun periksaIzin() {
@@ -147,7 +203,7 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                 muatSampah()
             }
         }
-        if (file && sebelum.status is StatusPindai.Belum) pindaiUlang()
+        if (file && sebelum.status is StatusPindai.Belum && !sudahMuat) muatAtauPindai()
         else if (penggunaan && !sebelum.aksesPenggunaan && sebelum.hasil != null) muatAplikasi(simpan = true)
     }
 
@@ -157,7 +213,8 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val sebelumnya = _keadaan.value.status.takeIf { it is StatusPindai.Selesai } ?: StatusPindai.Belum
         tugas = viewModelScope.launch {
-            _keadaan.update { it.copy(status = StatusPindai.Memindai(0, ""), memori = bacaMemori(ctx)) }
+            // Pembaruan diam-diam: hasil lama tetap tampil tanpa tanda memindai.
+            if (!diam || sebelumnya !is StatusPindai.Selesai) _keadaan.update { it.copy(status = StatusPindai.Memindai(0, ""), memori = bacaMemori(ctx)) }
             try {
                 val setahunLalu = System.currentTimeMillis() - SETAHUN
                 val hasil = withContext(Dispatchers.IO) {
@@ -165,10 +222,24 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                         akarPenyimpanan(),
                         AturanPindai(batasLama = setahunLalu),
                         kemajuan = { n, folder ->
-                            _keadaan.update { it.copy(status = StatusPindai.Memindai(n, folder)) }
+                            if (!diam || sebelumnya !is StatusPindai.Selesai) _keadaan.update { it.copy(status = StatusPindai.Memindai(n, folder)) }
                         },
                         dibatalkan = { !isActive },
                     )
+                }
+                sudahMuat = true
+                if (diam) {
+                    // Setelah salin, pindah, ganti nama, atau hapus: hasil cari tetap ada, hanya file yang tidak ada lagi
+                    // dibuang. Pencarian yang sedang jalan dibiarkan selesai.
+                    val ada = hasil.semua.mapTo(HashSet()) { it.jalur }
+                    fun saring(st: StatusDuplikat) = (st as? StatusDuplikat.Selesai)?.let { d ->
+                        StatusDuplikat.Selesai(d.kelompok.map { Duplikat(it.file.filter { f -> f.jalur in ada }) }.filter { it.file.size >= 2 })
+                    } ?: st
+                    _keadaan.update {
+                        it.copy(status = StatusPindai.Selesai(hasil), hasilTerakhir = hasil, duplikat = saring(it.duplikat), mirip = saring(it.mirip))
+                    }
+                    muatAplikasi(simpan = false)
+                    return@launch
                 }
                 // Pencarian yang sedang jalan memakai hasil lama: hentikan, lalu ulang dengan hasil baru
                 // (cepat, karena yang sudah dibaca tersimpan di ingatan).
