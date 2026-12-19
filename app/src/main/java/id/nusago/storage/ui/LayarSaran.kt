@@ -53,7 +53,8 @@ fun LayarSaran(
             kunci = "dup",
             judul = "File duplikat (isi sama persis)",
             penjelasan = "Membandingkan isi ${formatAngka(hasil.ukuranSama.sumOf { it.size }.toLong())} file yang ukurannya sama persis " +
-                "(minimal ${formatUkuran(MIN_DUPLIKAT)}): foto, video, audio, dokumen, dan lainnya. Bisa makan waktu bila filenya besar.",
+                "(minimal ${formatUkuran(MIN_DUPLIKAT)}): foto, video, audio, dokumen, dan lainnya. Bisa makan waktu bila filenya besar. " +
+                "Tetap jalan saat layar mati, dan yang sudah dibaca diingat, jadi mencari lagi tidak mulai dari nol.",
             tombol = "Cari duplikat",
             bisaMulai = hasil.ukuranSama.isNotEmpty(),
             status = duplikat,
@@ -68,7 +69,8 @@ fun LayarSaran(
             judul = "Foto & video mirip",
             penjelasan = "Mencari foto dan video yang sama walau ukuran filenya berbeda, misalnya yang dikirim ulang lewat WhatsApp, " +
                 "diunduh lagi, atau dikompres. Gambarnya dibandingkan, bukan isi filenya. Foto beruntun yang sangat mirip bisa ikut " +
-                "masuk, jadi periksa dulu sebelum membuang.",
+                "masuk, jadi periksa dulu sebelum membuang. Tetap jalan saat layar mati; yang sudah diperiksa diingat, dan file " +
+                "yang rusak dilewati.",
             tombol = "Cari foto & video mirip",
             bisaMulai = true,
             status = mirip,

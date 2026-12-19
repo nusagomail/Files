@@ -8,6 +8,14 @@ import androidx.lifecycle.viewModelScope
 import id.nusago.storage.hitung.*
 import id.nusago.storage.sistem.*
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
@@ -19,6 +27,8 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicLong
 
 sealed interface StatusPindai {
     data object Belum : StatusPindai
@@ -117,6 +127,8 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     private var tugasDuplikat: Job? = null
     private var tugasMirip: Job? = null
     private var sampahDibersihkan = false
+    /** Sidik dan SHA-256 yang sudah dihitung, agar pencarian yang terhenti atau diulang melanjutkan, bukan mulai dari nol. */
+    private val ingatan by lazy { Ingatan(File(app.filesDir, "ingatan-sidik.txt")) }
 
     /** Dipanggil setiap layar tampil lagi (mis. kembali dari Pengaturan izin). */
     fun periksaIzin() {
@@ -155,9 +167,17 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                         dibatalkan = { !isActive },
                     )
                 }
+                // Pencarian yang sedang jalan memakai hasil lama: hentikan, lalu ulang dengan hasil baru
+                // (cepat, karena yang sudah dibaca tersimpan di ingatan).
+                val ulangDuplikat = tugasDuplikat?.isActive == true
+                val ulangMirip = tugasMirip?.isActive == true
+                tugasDuplikat?.cancelAndJoin()
+                tugasMirip?.cancelAndJoin()
                 _keadaan.update {
                     it.copy(status = StatusPindai.Selesai(hasil), hasilTerakhir = hasil, duplikat = StatusDuplikat.Belum, mirip = StatusDuplikat.Belum)
                 }
+                if (ulangDuplikat) cariDuplikat()
+                if (ulangMirip) cariMirip()
                 muatAplikasi(simpan = !diam)
             } catch (e: CancellationException) {
                 // Dibatalkan: hasil pindai sebelumnya (bila ada) tetap dipakai.
@@ -366,20 +386,32 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     fun cariDuplikat() {
         val hasil = _keadaan.value.hasil ?: return
         if (tugasDuplikat?.isActive == true) return
+        val ctx = getApplication<Application>()
         val total = hasil.ukuranSama.sumOf { k -> k.sumOf { minOf(it.ukuran, BATAS_SIDIK_AWAL) } }
         tugasDuplikat = viewModelScope.launch {
             _keadaan.update { it.copy(duplikat = StatusDuplikat.Mencari(0, total)) }
+            LayananLatar.mulai(ctx, "duplikat", "Mencari file duplikat…")
             try {
                 val d = withContext(Dispatchers.IO) {
-                    var terakhir = 0L
+                    val jam = Jam()
                     cariDuplikat(
                         hasil.ukuranSama,
+                        sidik = { f, batas ->
+                            val k = Ingatan.kunci(if (batas == null) "sha" else "sha$batas", f)
+                            when (val lama = ingatan[k]) {
+                                null -> sidikFile(f.jalur, batas).also { ingatan[k] = it ?: TAK_TERBACA }
+                                TAK_TERBACA -> null
+                                else -> lama
+                            }
+                        },
                         kemajuan = { n ->
                             // Total awal hanya 64 KB pertama; pembacaan penuh membuatnya bertambah.
-                            if (n - terakhir > 20_000_000) {
-                                terakhir = n
-                                _keadaan.update { it.copy(duplikat = StatusDuplikat.Mencari(n, maxOf(total, n))) }
+                            if (jam.sudah(400)) {
+                                val t = maxOf(total, n)
+                                _keadaan.update { it.copy(duplikat = StatusDuplikat.Mencari(n, t)) }
+                                LayananLatar.kabar(ctx, "Mencari duplikat: ${formatUkuran(n)} dibaca", n, t)
                             }
+                            if (jam.simpan(20_000)) ingatan.simpan()
                         },
                         dibatalkan = { !isActive },
                     )
@@ -390,6 +422,9 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: DibatalkanException) {
                 _keadaan.update { it.copy(duplikat = StatusDuplikat.Belum) }
+            } finally {
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { ingatan.simpan() }
+                LayananLatar.selesai(ctx, "duplikat")
             }
         }
     }
@@ -397,18 +432,46 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     fun cariMirip() {
         val hasil = _keadaan.value.hasil ?: return
         if (tugasMirip?.isActive == true) return
+        val ctx = getApplication<Application>()
         val calon = calonMirip(hasil.semua)
+        val total = calon.size.toLong()
         tugasMirip = viewModelScope.launch {
-            _keadaan.update { it.copy(mirip = StatusDuplikat.Mencari(0, calon.size.toLong())) }
+            _keadaan.update { it.copy(mirip = StatusDuplikat.Mencari(0, total)) }
+            LayananLatar.mulai(ctx, "mirip", "Mencari foto & video mirip…")
+            // Pembacaan file berjalan di luar tugas ini: bila satu video macet di dalam pembaca Android, tugas tidak
+            // ikut menunggu (dilewati setelah BATAS_BACA_MIRIP) dan pencarian jalan terus.
+            val pembaca = CoroutineScope(Dispatchers.IO + SupervisorJob())
             try {
                 val d = withContext(Dispatchers.IO) {
-                    val sidik = ArrayList<SidikMirip>(calon.size)
-                    calon.forEachIndexed { i, f ->
-                        ensureActive()
-                        bacaSidik(f)?.let(sidik::add)
-                        if (i % 20 == 19) _keadaan.update { it.copy(mirip = StatusDuplikat.Mencari(i + 1L, calon.size.toLong())) }
+                    val sidik = arrayOfNulls<SidikMirip>(calon.size)
+                    val selesai = AtomicInteger()
+                    val jam = Jam()
+                    val sekaligus = Semaphore(SEKALIGUS_MIRIP)
+                    coroutineScope {
+                        calon.forEachIndexed { i, f ->
+                            launch {
+                                sekaligus.withPermit {
+                                    ensureActive()
+                                    val k = Ingatan.kunci("mirip", f)
+                                    val lama = ingatan[k]
+                                    sidik[i] = if (lama != null) bacaSidikTersimpan(f, lama) else {
+                                        val baca = pembaca.async { bacaSidik(f) }
+                                        val s = withTimeoutOrNull(BATAS_BACA_MIRIP) { baca.await() }
+                                        if (s == null && baca.isActive) baca.cancel()
+                                        ingatan[k] = s?.let(::simpanSidik) ?: TAK_TERBACA
+                                        s
+                                    }
+                                }
+                                val n = selesai.incrementAndGet().toLong()
+                                if (jam.sudah(400) || n == total) {
+                                    _keadaan.update { it.copy(mirip = StatusDuplikat.Mencari(n, total)) }
+                                    LayananLatar.kabar(ctx, "Memeriksa foto & video: ${formatAngka(n)} dari ${formatAngka(total)}", n, total)
+                                }
+                                if (jam.simpan(20_000)) ingatan.simpan()
+                            }
+                        }
                     }
-                    kelompokMirip(sidik, dibatalkan = { !isActive })
+                    kelompokMirip(sidik.filterNotNull(), dibatalkan = { !isActive })
                 }
                 _keadaan.update { it.copy(mirip = StatusDuplikat.Selesai(d)) }
             } catch (e: CancellationException) {
@@ -416,6 +479,10 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                 throw e
             } catch (e: DibatalkanException) {
                 _keadaan.update { it.copy(mirip = StatusDuplikat.Belum) }
+            } finally {
+                pembaca.cancel()
+                withContext(kotlinx.coroutines.NonCancellable + Dispatchers.IO) { ingatan.simpan() }
+                LayananLatar.selesai(ctx, "mirip")
             }
         }
     }
@@ -488,34 +555,42 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         if (video.isEmpty()) return
         kerjakan("Menyiapkan kompres video…", bisaBatal = true) {
             if (!bisaH265()) return@kerjakan "HP ini tidak punya encoder H.265, jadi video tidak bisa dikompres"
-            val berhasil = mutableListOf<Pair<InfoFile, File>>()
-            val catatan = mutableListOf<String>()
-            video.forEachIndexed { i, f ->
-                val awal = "Mengompres ${i + 1} dari ${video.size}: ${f.nama}"
-                prosesTeks(awal)
-                try {
-                    val h = kompresVideo(ctx, File(f.jalur)) { persen -> prosesTeks("$awal ($persen%)") }
-                    if (h.hasil != null) berhasil += f to h.hasil else catatan += "${f.nama}: ${h.alasan}"
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    catatan += "${f.nama}: ${e.message ?: "gagal"}"
+            LayananLatar.mulai(ctx, "kompres", "Menyiapkan kompres video…")
+            try {
+                val berhasil = mutableListOf<Pair<InfoFile, File>>()
+                val catatan = mutableListOf<String>()
+                video.forEachIndexed { i, f ->
+                    val awal = "Mengompres ${i + 1} dari ${video.size}: ${f.nama}"
+                    prosesTeks(awal)
+                    try {
+                        val h = kompresVideo(ctx, File(f.jalur)) { persen ->
+                            prosesTeks("$awal ($persen%)")
+                            LayananLatar.kabar(ctx, "$awal ($persen%)", persen.toLong(), 100)
+                        }
+                        if (h.hasil != null) berhasil += f to h.hasil else catatan += "${f.nama}: ${h.alasan}"
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        catatan += "${f.nama}: ${e.message ?: "gagal"}"
+                    }
                 }
+                if (berhasil.isEmpty()) return@kerjakan catatan.joinToString("\n").ifEmpty { "Tidak ada video yang dikompres" }
+                _keadaan.update {
+                    it.copy(
+                        ringkasanKompres = RingkasanKompres(
+                            judul = "${berhasil.size} video dikompres",
+                            asli = berhasil.map { it.first },
+                            ukuranAsli = berhasil.sumOf { it.first.ukuran },
+                            ukuranHasil = berhasil.sumOf { it.second.length() },
+                            hasil = berhasil.map { it.second.name },
+                            catatan = catatan,
+                        ),
+                    )
+                }
+                null
+            } finally {
+                LayananLatar.selesai(ctx, "kompres")
             }
-            if (berhasil.isEmpty()) return@kerjakan catatan.joinToString("\n").ifEmpty { "Tidak ada video yang dikompres" }
-            _keadaan.update {
-                it.copy(
-                    ringkasanKompres = RingkasanKompres(
-                        judul = "${berhasil.size} video dikompres",
-                        asli = berhasil.map { it.first },
-                        ukuranAsli = berhasil.sumOf { it.first.ukuran },
-                        ukuranHasil = berhasil.sumOf { it.second.length() },
-                        hasil = berhasil.map { it.second.name },
-                        catatan = catatan,
-                    ),
-                )
-            }
-            null
         }
     }
 
@@ -572,5 +647,26 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
             withContext(Dispatchers.IO) { buatFolder(File(induk), nama) }
             "Folder $nama dibuat"
         }
+    }
+}
+
+/** Foto/video yang dibaca bersamaan saat mencari yang mirip. */
+private const val SEKALIGUS_MIRIP = 4
+
+/** Satu foto/video yang belum terbaca setelah selama ini dilewati (file rusak membuat pembaca Android macet). */
+private const val BATAS_BACA_MIRIP = 15_000L
+
+/** Pengatur jeda kabar kemajuan dan simpan ingatan, aman dipanggil dari banyak utas. */
+private class Jam {
+    private val kabarTerakhir = AtomicLong(0)
+    private val simpanTerakhir = AtomicLong(System.currentTimeMillis())
+
+    fun sudah(ms: Long): Boolean = lewat(kabarTerakhir, ms)
+    fun simpan(ms: Long): Boolean = lewat(simpanTerakhir, ms)
+
+    private fun lewat(a: AtomicLong, ms: Long): Boolean {
+        val kini = System.currentTimeMillis()
+        val lalu = a.get()
+        return kini - lalu >= ms && a.compareAndSet(lalu, kini)
     }
 }

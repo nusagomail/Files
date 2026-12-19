@@ -1,6 +1,9 @@
 package id.nusago.storage
 
+import android.Manifest
 import android.app.Activity
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -65,6 +68,14 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
     val ctx = LocalContext.current
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { vm.periksaIzin() }
     val akar = remember { akarPenyimpanan().absolutePath }
+    // Pekerjaan panjang tetap jalan di latar dengan notifikasi kemajuan; Android 13+ meminta izin notifikasi dulu.
+    // Ditolak pun pekerjaan tetap jalan, hanya notifikasinya tidak terlihat.
+    val izinNotifikasi = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {}
+    val sebelumKerjaPanjang = {
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) izinNotifikasi.launch(Manifest.permission.POST_NOTIFICATIONS)
+    }
 
     var tab by rememberSaveable { mutableStateOf(Tab.BERANDA) }
     var halaman by rememberSaveable { mutableStateOf<Halaman?>(null) }
@@ -157,7 +168,7 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                                         text = { Text("Kompres video") },
                                         leadingIcon = { Icon(Icons.Outlined.Compress, null) },
                                         enabled = !k.sibuk && daftar.all { !it.folder && it.jenis == Jenis.VIDEO },
-                                        onClick = { menuLain = false; vm.kompresVideo(daftar); pilihan = emptyMap() },
+                                        onClick = { menuLain = false; sebelumKerjaPanjang(); vm.kompresVideo(daftar); pilihan = emptyMap() },
                                     )
                                     DropdownMenuItem(
                                         text = { Text("Bagikan") },
@@ -254,10 +265,10 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                 halaman != null && hasil == null -> MenungguPindai(k)
                 halaman == Halaman.SARAN -> LayarSaran(
                     hasil!!, k.duplikat, pemilih,
-                    onCariDuplikat = vm::cariDuplikat,
+                    onCariDuplikat = { sebelumKerjaPanjang(); vm.cariDuplikat() },
                     onBatalDuplikat = vm::batalkanDuplikat,
                     mirip = k.mirip,
-                    onCariMirip = vm::cariMirip,
+                    onCariMirip = { sebelumKerjaPanjang(); vm.cariMirip() },
                     onBatalMirip = vm::batalkanMirip,
                     onHapusFolder = vm::hapusFolder,
                     onFile = ketukFile,

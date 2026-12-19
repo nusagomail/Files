@@ -52,6 +52,13 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   disaring per jenis. "Foto & video mirip": dHash 64 bit dari gambar kecil (video: bingkai tengah, durasi selisih
   maks 1,5 detik), beda maks 5 bit, rasio sisi sama; yang disimpan resolusi terbesar lalu file terbesar. Foto beruntun
   bisa ikut masuk, jadi pemilik memeriksa sebelum membuang (tetap lewat tempat sampah).
+- **Pekerjaan panjang tetap jalan di latar (pemilik 2026-12-19, "sering berhenti tengah jalan").** Cari duplikat,
+  foto & video mirip, dan kompres video berjalan bersama layanan latar dengan notifikasi kemajuan
+  (`sistem/Latar.kt`, tipe `dataSync`, wake lock paling lama 3 jam); izin notifikasi diminta saat pekerjaan dimulai
+  (ditolak pun tetap jalan). Sidik foto/video dan SHA-256 disimpan di `filesDir/ingatan-sidik.txt` (`hitung/Ingatan.kt`,
+  kunci jalur + ukuran + waktu ubah), jadi pencarian yang terhenti atau diulang melanjutkan. Foto & video mirip dibaca
+  4 sekaligus; file yang tidak terbaca dalam 15 detik dilewati dan diingat sebagai tak terbaca sampai file berubah.
+  Pindai ulang di tengah pencarian menghentikan lalu mengulang pencarian dengan hasil baru.
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -80,6 +87,7 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Pembagian bar (jenis, aplikasi, sistem, tempat sampah), hitung ganda media | `hitung/Pembagian.kt` |
 | Saran bersih (duplikat, folder kosong), mengurangi hasil pindai setelah hapus | `hitung/Bersih.kt` |
 | Foto & video mirip (dHash, pengelompokan) dan membaca sidiknya | `hitung/Mirip.kt`, `sistem/Mirip.kt` |
+| Ingatan sidik/SHA-256 antarpencarian; layanan latar dan notifikasi kemajuan | `hitung/Ingatan.kt`, `sistem/Latar.kt` |
 | Urutan dan saringan (waktu, ukuran, jenis), bar saringan | `hitung/Operasi.kt` (`Urutan`), `hitung/Saring.kt`, `ui/Saring.kt` |
 | Aturan tempat sampah 30 hari, indeks sampah, jalur pulih | `hitung/Sampah.kt` |
 | Pindah ke sampah, pulihkan, hapus permanen (aplikasi dan MediaStore) | `sistem/Hapus.kt` |
