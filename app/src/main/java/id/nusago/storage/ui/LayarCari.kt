@@ -24,14 +24,15 @@ fun LayarCari(hasil: HasilPindai, pemilih: Pemilih, onFolder: (String) -> Unit, 
     var kueri by rememberSaveable { mutableStateOf("") }
     val fokus = remember { FocusRequester() }
     LaunchedEffect(Unit) { fokus.requestFocus() }
-    val hasilCari by produceState<List<InfoFile>?>(emptyList(), kueri, hasil) {
-        if (kueri.isBlank()) {
-            value = emptyList()
+    var saringan by rememberSaringan()
+    val hasilCari by produceState<HasilCari?>(HasilCari(emptyList(), 0), kueri, saringan, hasil) {
+        if (kueri.isBlank() && !saringan.aktif) {
+            value = HasilCari(emptyList(), 0)
             return@produceState
         }
         delay(200)
         value = null
-        value = withContext(Dispatchers.Default) { cari(hasil, kueri) }
+        value = withContext(Dispatchers.Default) { cari(hasil, kueri, saringan, System.currentTimeMillis()) }
     }
     Column(Modifier.fillMaxSize()) {
         OutlinedTextField(
@@ -44,27 +45,31 @@ fun LayarCari(hasil: HasilPindai, pemilih: Pemilih, onFolder: (String) -> Unit, 
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp).focusRequester(fokus),
         )
-        val r = hasilCari
+        BarSaring(saringan, { saringan = it }, pakaiJenis = true)
+        val hc = hasilCari
         when {
-            r == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
-            kueri.isBlank() -> PesanKosong("Ketik sebagian nama. Semua kata harus ada di nama.")
-            r.isEmpty() -> PesanKosong("Tidak ditemukan")
+            hc == null -> LinearProgressIndicator(Modifier.fillMaxWidth().padding(16.dp))
+            kueri.isBlank() && !saringan.aktif -> PesanKosong("Ketik sebagian nama, atau pilih jenis, waktu, atau ukuran.")
+            hc.daftar.isEmpty() -> PesanKosong("Tidak ditemukan")
             else -> {
+                val r = hc.daftar
                 val bisaDilihat = remember(r) { r.filter { !it.folder && tampilanDari(it.nama) != Tampilan.LAIN } }
                 LazyColumn(Modifier.fillMaxSize()) {
                     item {
                         Text(
-                            if (r.size >= 300) "300 hasil pertama" else "${r.size} hasil",
+                            (if (hc.total > r.size) "${formatAngka(r.size.toLong())} dari ${formatAngka(hc.total.toLong())} hasil"
+                            else "${formatAngka(hc.total.toLong())} hasil") +
+                                " · ${formatUkuran(r.filter { !it.folder }.sumOf { it.ukuran })}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = 16.dp),
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
                     items(r, key = { it.jalur }) { f ->
                         BarisItem(
                             f,
                             keterangan = if (f.folder) "Folder · ${formatUkuran(f.ukuran)} · ${folderInduk(f.jalur)}"
-                            else "${formatUkuran(f.ukuran)} · ${folderInduk(f.jalur)}",
+                            else "${formatUkuran(f.ukuran)} · ${formatTanggal(f.diubah)} · ${folderInduk(f.jalur)}",
                             pemilih = pemilih,
                             onKlik = { if (f.folder) onFolder(f.jalur) else onFile(f, bisaDilihat) },
                         )

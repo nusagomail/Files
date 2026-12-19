@@ -256,6 +256,9 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     hasil!!, k.duplikat, pemilih,
                     onCariDuplikat = vm::cariDuplikat,
                     onBatalDuplikat = vm::batalkanDuplikat,
+                    mirip = k.mirip,
+                    onCariMirip = vm::cariMirip,
+                    onBatalMirip = vm::batalkanMirip,
                     onHapusFolder = vm::hapusFolder,
                     onFile = ketukFile,
                 )

@@ -143,13 +143,15 @@ class TampilanTest {
         val h = contoh()
         val dup = cariDuplikat(h.ukuranSama)
         potret("8-saran") {
-            LayarSaran(h, StatusDuplikat.Selesai(dup), Pemilih.KOSONG, {}, {}, {}, {})
+            val foto = h.semua.filter { it.jenis == Jenis.FOTO }.take(3)
+            val mirip = if (foto.size >= 2) listOf(Duplikat(foto)) else emptyList()
+            LayarSaran(h, StatusDuplikat.Selesai(dup), Pemilih.KOSONG, {}, {}, StatusDuplikat.Selesai(mirip), {}, {}, {}, {})
         }
     }
 
     @Test fun saranBelum() {
         val h = contoh()
-        potret("8b-saran-belum") { LayarSaran(h, StatusDuplikat.Belum, Pemilih.KOSONG, {}, {}, {}, {}) }
+        potret("8b-saran-belum") { LayarSaran(h, StatusDuplikat.Belum, Pemilih.KOSONG, {}, {}, StatusDuplikat.Mencari(340, 2100), {}, {}, {}, {}) }
     }
 
     @Test fun sampah() {
@@ -271,5 +273,10 @@ class TampilanTest {
             catatan = listOf("VID-20251101-WA0003.mp4: sudah hemat, tidak bisa lebih kecil tanpa turun kualitas"),
         )
         potret("19-dialog-kompres") { DialogKompres(r, {}, {}) }
+    }
+
+    @Test fun cari() {
+        val h = contoh()
+        potret("15b-cari") { LayarCari(h, Pemilih.KOSONG, onFolder = {}, onFile = { _, _ -> }) }
     }
 }

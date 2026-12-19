@@ -14,6 +14,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -69,6 +70,8 @@ data class Keadaan(
     val perbandingan: Perbandingan? = null,
     val sampah: IsiTempatSampah? = null,
     val duplikat: StatusDuplikat = StatusDuplikat.Belum,
+    /** Foto dan video mirip; pada Mencari, dibaca dan total berupa jumlah file. */
+    val mirip: StatusDuplikat = StatusDuplikat.Belum,
     val permintaan: Permintaan? = null,
     val sibuk: Boolean = false,
     /** Pesan singkat untuk ditampilkan sekali (snackbar). */
@@ -112,6 +115,7 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     private val sampahAplikasi by lazy { SampahAplikasi(app) }
     private var tugas: Job? = null
     private var tugasDuplikat: Job? = null
+    private var tugasMirip: Job? = null
     private var sampahDibersihkan = false
 
     /** Dipanggil setiap layar tampil lagi (mis. kembali dari Pengaturan izin). */
@@ -152,7 +156,7 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                     )
                 }
                 _keadaan.update {
-                    it.copy(status = StatusPindai.Selesai(hasil), hasilTerakhir = hasil, duplikat = StatusDuplikat.Belum)
+                    it.copy(status = StatusPindai.Selesai(hasil), hasilTerakhir = hasil, duplikat = StatusDuplikat.Belum, mirip = StatusDuplikat.Belum)
                 }
                 muatAplikasi(simpan = !diam)
             } catch (e: CancellationException) {
@@ -220,10 +224,10 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         val jalur = hilang.mapTo(HashSet()) { it.jalur }
         _keadaan.update { k ->
             val hasil = k.hasil ?: return@update k
-            val dup = (k.duplikat as? StatusDuplikat.Selesai)?.let { d ->
+            fun kurangi(st: StatusDuplikat) = (st as? StatusDuplikat.Selesai)?.let { d ->
                 StatusDuplikat.Selesai(d.kelompok.map { Duplikat(it.file.filter { f -> f.jalur !in jalur }) }.filter { it.file.size >= 2 })
-            } ?: k.duplikat
-            gantiHasil(k, hasil.tanpa(hilang)).copy(duplikat = dup, versiBerkas = k.versiBerkas + 1)
+            } ?: st
+            gantiHasil(k, hasil.tanpa(hilang)).copy(duplikat = kurangi(k.duplikat), mirip = kurangi(k.mirip), versiBerkas = k.versiBerkas + 1)
         }
     }
 
@@ -388,6 +392,36 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                 _keadaan.update { it.copy(duplikat = StatusDuplikat.Belum) }
             }
         }
+    }
+
+    fun cariMirip() {
+        val hasil = _keadaan.value.hasil ?: return
+        if (tugasMirip?.isActive == true) return
+        val calon = calonMirip(hasil.semua)
+        tugasMirip = viewModelScope.launch {
+            _keadaan.update { it.copy(mirip = StatusDuplikat.Mencari(0, calon.size.toLong())) }
+            try {
+                val d = withContext(Dispatchers.IO) {
+                    val sidik = ArrayList<SidikMirip>(calon.size)
+                    calon.forEachIndexed { i, f ->
+                        ensureActive()
+                        bacaSidik(f)?.let(sidik::add)
+                        if (i % 20 == 19) _keadaan.update { it.copy(mirip = StatusDuplikat.Mencari(i + 1L, calon.size.toLong())) }
+                    }
+                    kelompokMirip(sidik, dibatalkan = { !isActive })
+                }
+                _keadaan.update { it.copy(mirip = StatusDuplikat.Selesai(d)) }
+            } catch (e: CancellationException) {
+                _keadaan.update { it.copy(mirip = StatusDuplikat.Belum) }
+                throw e
+            } catch (e: DibatalkanException) {
+                _keadaan.update { it.copy(mirip = StatusDuplikat.Belum) }
+            }
+        }
+    }
+
+    fun batalkanMirip() {
+        tugasMirip?.cancel()
     }
 
     fun batalkanDuplikat() {

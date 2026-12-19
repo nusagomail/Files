@@ -16,8 +16,11 @@ class OperasiTest {
             item("DCIM", folder = true, ukuran = 8, diubah = 4),
         )
         assertEquals(listOf("DCIM", "Download", "a.pdf", "b.jpg"), urutkanIsi(isi, Urutan.NAMA).map { it.nama })
-        assertEquals(listOf("DCIM", "Download", "a.pdf", "b.jpg"), urutkanIsi(isi, Urutan.UKURAN).map { it.nama })
-        assertEquals(listOf("DCIM", "Download", "b.jpg", "a.pdf"), urutkanIsi(isi, Urutan.TANGGAL).map { it.nama })
+        assertEquals(listOf("DCIM", "Download", "a.pdf", "b.jpg"), urutkanIsi(isi, Urutan.TERBESAR).map { it.nama })
+        assertEquals(listOf("Download", "DCIM", "b.jpg", "a.pdf"), urutkanIsi(isi, Urutan.TERKECIL).map { it.nama })
+        assertEquals(listOf("DCIM", "Download", "b.jpg", "a.pdf"), urutkanIsi(isi, Urutan.TERBARU).map { it.nama })
+        assertEquals(listOf("Download", "DCIM", "a.pdf", "b.jpg"), urutkanIsi(isi, Urutan.TERLAMA).map { it.nama })
+        assertEquals(listOf("Download", "DCIM", "b.jpg", "a.pdf"), urutkanIsi(isi, Urutan.NAMA_TURUN).map { it.nama })
     }
 
     @Test fun namaAlami() {

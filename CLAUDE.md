@@ -45,6 +45,13 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   tujuan dilewati (mis. video WhatsApp), hasil yang hematnya kurang dari 10% dibuang. Hasil "<nama> (kecil).mp4" di
   sebelah aslinya; file asli baru ke tempat sampah setelah pemilik memilih "Buang asli". Kompres tetap lossy (tidak
   ada kompres video tanpa turun kualitas sama sekali). **ZIP ditolak pemilik**: jangan ditambahkan. Foto belum.
+- **Saringan dan duplikat mirip (pemilik 2026-12-19).** Kategori, Cari, dan Jelajah punya urutan Terbaru, Terlama,
+  Terbesar, Terkecil, Nama A–Z/Z–A; Kategori dan Cari juga saringan waktu (hari ini, 7/30 hari, tahun ini, > 1 tahun)
+  dan ukuran (< 1 MB, 1–100 MB, 100 MB–1 GB, > 1 GB), Cari juga jenis (tanpa kata kunci = menjelajah semua file yang
+  cocok, paling banyak 500 ditampilkan). Duplikat isi sama persis tetap SHA-256 untuk semua jenis, hasilnya bisa
+  disaring per jenis. "Foto & video mirip": dHash 64 bit dari gambar kecil (video: bingkai tengah, durasi selisih
+  maks 1,5 detik), beda maks 5 bit, rasio sisi sama; yang disimpan resolusi terbesar lalu file terbesar. Foto beruntun
+  bisa ikut masuk, jadi pemilik memeriksa sebelum membuang (tetap lewat tempat sampah).
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -72,6 +79,8 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Kategori media WhatsApp | `hitung/WhatsApp.kt` |
 | Pembagian bar (jenis, aplikasi, sistem, tempat sampah), hitung ganda media | `hitung/Pembagian.kt` |
 | Saran bersih (duplikat, folder kosong), mengurangi hasil pindai setelah hapus | `hitung/Bersih.kt` |
+| Foto & video mirip (dHash, pengelompokan) dan membaca sidiknya | `hitung/Mirip.kt`, `sistem/Mirip.kt` |
+| Urutan dan saringan (waktu, ukuran, jenis), bar saringan | `hitung/Operasi.kt` (`Urutan`), `hitung/Saring.kt`, `ui/Saring.kt` |
 | Aturan tempat sampah 30 hari, indeks sampah, jalur pulih | `hitung/Sampah.kt` |
 | Pindah ke sampah, pulihkan, hapus permanen (aplikasi dan MediaStore) | `sistem/Hapus.kt` |
 | Jenis file yang bisa ditampilkan di dalam aplikasi | `hitung/Penampil.kt` |

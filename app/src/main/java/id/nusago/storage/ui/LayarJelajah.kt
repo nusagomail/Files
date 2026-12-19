@@ -59,12 +59,9 @@ fun LayarJelajah(
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = if (papan != null) 96.dp else 88.dp)) {
             item { Jejak(akar, jalur, onMasuk) }
             item {
-                Row(
-                    Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                BarSaring(
+                    Saringan(urutan), { urutan = it.urutan }, awal = Saringan(Urutan.NAMA), pakaiSaring = false,
                 ) {
-                    Urutan.entries.forEach { u -> FilterChip(urutan == u, { urutan = u }, label = { Text(u.label) }) }
                     FilterChip(
                         tersembunyi, { tersembunyi = !tersembunyi },
                         label = { Text("Tersembunyi") },

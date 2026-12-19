@@ -2,6 +2,7 @@ package id.nusago.storage
 
 import id.nusago.storage.hitung.*
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -29,10 +30,16 @@ class KategoriTest {
 
     @Test fun cariFolderDanFile() {
         val h = hasil()
-        val r = cari(h, "laporan")
-        assertEquals(listOf("Laporan", "Laporan Tahunan.pdf"), r.map { it.nama })
-        assertEquals(listOf(true, false), r.map { it.folder })
-        assertEquals(emptyList<InfoFile>(), cari(h, "  "))
+        val sekarang = System.currentTimeMillis()
+        val r = cari(h, "laporan", Saringan(), sekarang)
+        assertEquals(listOf("Laporan", "Laporan Tahunan.pdf"), r.daftar.map { it.nama })
+        assertEquals(listOf(true, false), r.daftar.map { it.folder })
+        assertEquals(0, cari(h, "  ", Saringan(), sekarang).total)
+        // Saringan jenis tanpa kata kunci: menjelajah semua file jenis itu, tanpa folder.
+        val dok = cari(h, "", Saringan(jenis = Jenis.DOKUMEN), sekarang)
+        assertTrue(dok.total > 0)
+        assertTrue(dok.daftar.all { !it.folder && it.jenis == Jenis.DOKUMEN })
+        assertEquals(1, cari(h, "laporan", Saringan(jenis = Jenis.DOKUMEN), sekarang).total)
     }
 
     @Test fun terbesarPerJenisTidakTerpotongJenisLain() {

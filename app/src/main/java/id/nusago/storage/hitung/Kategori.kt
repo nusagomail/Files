@@ -19,16 +19,31 @@ fun isiKategori(hasil: HasilPindai, k: Kategori): List<InfoFile> {
     }
 }
 
-/** Semua folder di hasil pindai yang namanya cocok dengan [kueri], lalu file yang cocok; paling banyak [batas]. */
-fun cari(hasil: HasilPindai, kueri: String, batas: Int = 300): List<InfoFile> {
-    if (kueri.isBlank()) return emptyList()
-    val folder = mutableListOf<InfoFile>()
-    val tumpukan = ArrayDeque<Folder>().apply { addAll(hasil.akar.anak) }
-    while (tumpukan.isNotEmpty() && folder.size < batas) {
-        val f = tumpukan.removeLast()
-        if (cocokCari(f.nama, kueri)) folder += InfoFile(f.jalur, f.nama, f.ukuran, 0, Jenis.LAINNYA, folder = true)
-        tumpukan.addAll(f.anak)
+/** Hasil pencarian: [daftar] paling banyak sesuai batas, [total] semua yang cocok. */
+data class HasilCari(val daftar: List<InfoFile>, val total: Int)
+
+/**
+ * Cari dari hasil pindai: folder dan file yang namanya memuat semua kata di [kueri], lalu disaring dan diurutkan.
+ * Tanpa kata tetapi dengan saringan aktif, semua file yang lolos saringan ditampilkan (mis. "dokumen terlama").
+ */
+fun cari(hasil: HasilPindai, kueri: String, saringan: Saringan, sekarang: Long, batas: Int = 500): HasilCari {
+    val adaKata = kueri.isNotBlank()
+    if (!adaKata && !saringan.aktif) return HasilCari(emptyList(), 0)
+    val calon = ArrayList<InfoFile>()
+    if (adaKata) {
+        val tumpukan = ArrayDeque<Folder>().apply { addAll(hasil.akar.anak) }
+        while (tumpukan.isNotEmpty()) {
+            val f = tumpukan.removeLast()
+            if (cocokCari(f.nama, kueri)) calon += InfoFile(f.jalur, f.nama, f.ukuran, 0, Jenis.LAINNYA, folder = true)
+            tumpukan.addAll(f.anak)
+        }
+        hasil.semua.filterTo(calon) { cocokCari(it.nama, kueri) }
+    } else {
+        calon.addAll(hasil.semua)
     }
-    val file = hasil.semua.asSequence().filter { cocokCari(it.nama, kueri) }.take(batas - folder.size).toList()
-    return folder.sortedBy { it.nama.lowercase() } + file
+    val urut = terapkan(calon, saringan, sekarang)
+    // Folder tetap di atas daftar agar mudah ditemukan.
+    val (folder, file) = urut.partition { it.folder }
+    val semua = folder + file
+    return HasilCari(semua.take(batas), semua.size)
 }

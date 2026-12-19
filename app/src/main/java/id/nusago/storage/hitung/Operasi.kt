@@ -14,15 +14,26 @@ data class ItemJelajah(
     fun keInfo(): InfoFile = InfoFile(jalur, nama, ukuran ?: 0, diubah, jenisDari(nama), folder)
 }
 
-enum class Urutan(val label: String) { NAMA("Nama"), UKURAN("Ukuran"), TANGGAL("Terbaru") }
+enum class Urutan(val label: String) {
+    TERBARU("Terbaru"), TERLAMA("Terlama"), TERBESAR("Terbesar"), TERKECIL("Terkecil"), NAMA("Nama A–Z"), NAMA_TURUN("Nama Z–A"),
+}
+
+/** Pembanding menurut [urutan]; seri diurutkan menurut nama. */
+fun <T> pembanding(urutan: Urutan, nama: (T) -> String, ukuran: (T) -> Long, diubah: (T) -> Long): Comparator<T> {
+    val menurutNama = Comparator<T> { a, b -> bandingNama(nama(a), nama(b)) }
+    return when (urutan) {
+        Urutan.TERBARU -> compareByDescending(diubah).then(menurutNama)
+        Urutan.TERLAMA -> compareBy(diubah).then(menurutNama)
+        Urutan.TERBESAR -> compareByDescending(ukuran).then(menurutNama)
+        Urutan.TERKECIL -> compareBy(ukuran).then(menurutNama)
+        Urutan.NAMA -> menurutNama
+        Urutan.NAMA_TURUN -> menurutNama.reversed()
+    }
+}
 
 /** Folder selalu di atas, lalu menurut [urutan]. Nama dibandingkan tanpa huruf besar/kecil dan angka secara wajar (2 < 10). */
 fun urutkanIsi(isi: List<ItemJelajah>, urutan: Urutan): List<ItemJelajah> {
-    val pembanding: Comparator<ItemJelajah> = when (urutan) {
-        Urutan.NAMA -> Comparator { a, b -> bandingNama(a.nama, b.nama) }
-        Urutan.UKURAN -> compareByDescending<ItemJelajah> { it.ukuran ?: -1 }.then { a, b -> bandingNama(a.nama, b.nama) }
-        Urutan.TANGGAL -> compareByDescending<ItemJelajah> { it.diubah }.then { a, b -> bandingNama(a.nama, b.nama) }
-    }
+    val pembanding = pembanding<ItemJelajah>(urutan, { it.nama }, { it.ukuran ?: -1 }, { it.diubah })
     return isi.sortedWith(compareByDescending<ItemJelajah> { it.folder }.then(pembanding))
 }
 

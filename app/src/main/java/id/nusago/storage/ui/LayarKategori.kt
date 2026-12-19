@@ -27,26 +27,15 @@ import id.nusago.storage.hitung.*
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun LayarKategori(hasil: HasilPindai, kategori: Kategori, pemilih: Pemilih, onFile: (InfoFile, List<InfoFile>) -> Unit) {
-    var urutan by rememberSaveable { mutableStateOf(Urutan.TANGGAL) }
+    var saringan by rememberSaringan()
     val semua = remember(hasil, kategori) { isiKategori(hasil, kategori) }
-    val daftar = remember(semua, urutan) {
-        when (urutan) {
-            Urutan.TANGGAL -> semua
-            Urutan.UKURAN -> semua.sortedByDescending { it.ukuran }
-            Urutan.NAMA -> semua.sortedWith { a, b -> bandingNama(a.nama, b.nama) }
-        }
-    }
+    val daftar = remember(semua, saringan) { terapkan(semua, saringan, System.currentTimeMillis()) }
     val bisaDilihat = remember(daftar) { daftar.filter { tampilanDari(it.nama) != Tampilan.LAIN } }
     val kisi = kategori == Kategori.FOTO || kategori == Kategori.VIDEO
 
     val kepala: @Composable () -> Unit = {
         Column {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-            ) {
-                Urutan.entries.forEach { u -> FilterChip(urutan == u, { urutan = u }, label = { Text(u.label) }) }
-            }
+            BarSaring(saringan, { saringan = it }, pakaiJenis = kategori == Kategori.UNDUHAN)
             Text(
                 "${formatAngka(daftar.size.toLong())} file · ${formatUkuran(daftar.sumOf { it.ukuran })}",
                 style = MaterialTheme.typography.bodySmall,
@@ -56,7 +45,10 @@ fun LayarKategori(hasil: HasilPindai, kategori: Kategori, pemilih: Pemilih, onFi
         }
     }
     if (daftar.isEmpty()) {
-        Column { kepala(); PesanKosong("Belum ada file ${kategori.label.lowercase()}") }
+        Column {
+            kepala()
+            PesanKosong(if (saringan.aktif) "Tidak ada file yang cocok dengan saringan" else "Belum ada file ${kategori.label.lowercase()}")
+        }
         return
     }
     if (kisi) {
