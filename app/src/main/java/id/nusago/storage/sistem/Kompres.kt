@@ -32,7 +32,7 @@ data class KompresVideo(val asli: File, val hasil: File?, val alasan: String? = 
 @OptIn(UnstableApi::class)
 fun bisaH265(): Boolean = EncoderUtil.getSupportedEncoders(MimeTypes.VIDEO_H265).isNotEmpty()
 
-private data class InfoVideo(val lebar: Int, val tinggi: Int, val fps: Float, val bitrate: Long)
+private data class InfoVideo(val lebar: Int, val tinggi: Int, val fps: Float, val bitrate: Long, val durasi: Long)
 
 private fun bacaInfoVideo(f: File): InfoVideo? {
     val r = MediaMetadataRetriever()
@@ -50,6 +50,7 @@ private fun bacaInfoVideo(f: File): InfoVideo? {
             angka(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toInt() ?: 0,
             fps,
             bitrate,
+            durasi.toLong(),
         )
     } catch (e: Exception) {
         null
@@ -79,6 +80,12 @@ suspend fun kompresVideo(ctx: Context, asli: File, kemajuan: (Int) -> Unit): Kom
     if (!layakDisimpan(asli.length(), tujuan.length())) {
         tujuan.delete()
         return KompresVideo(asli, null, "hasilnya tidak lebih kecil")
+    }
+    // File asli nanti ditawarkan untuk dibuang, jadi hasil yang terpotong tidak boleh lolos.
+    val hasil = withContext(Dispatchers.IO) { bacaInfoVideo(tujuan) }
+    if (!durasiUtuh(info.durasi, hasil?.durasi ?: 0)) {
+        tujuan.delete()
+        return KompresVideo(asli, null, "hasilnya tidak utuh")
     }
     tujuan.setLastModified(asli.lastModified())
     pindaiMedia(ctx, listOf(tujuan.absolutePath))

@@ -137,34 +137,32 @@ fun pasanganCalon(daftar: List<SidikMirip>, dibatalkan: () -> Boolean = { false 
 
 /**
  * Mengelompokkan foto dan video yang mirip. Setiap kelompok diurutkan agar yang pertama disimpan:
- * resolusi terbesar, lalu ukuran file terbesar (kualitas lebih baik), lalu yang paling lama.
+ * resolusi terbesar, lalu ukuran file terbesar (kualitas lebih baik), lalu yang paling lama. Setiap salinan cocok
+ * langsung dengan yang disimpan, bukan lewat perantara (A mirip B dan B mirip C belum tentu A mirip C).
  */
 fun kelompokMirip(
     daftar: List<SidikMirip>,
     sama: (Int, Int) -> Boolean = { _, _ -> true },
     dibatalkan: () -> Boolean = { false },
 ): List<Duplikat> {
-    val induk = IntArray(daftar.size) { it }
-    fun akar(i: Int): Int {
-        var x = i
-        while (induk[x] != x) { induk[x] = induk[induk[x]]; x = induk[x] }
-        return x
+    val calon = HashMap<Int, MutableList<Int>>()
+    for ((i, j) in pasanganCalon(daftar, dibatalkan)) {
+        calon.getOrPut(i) { mutableListOf() } += j
+        calon.getOrPut(j) { mutableListOf() } += i
     }
-    for ((n, pasangan) in pasanganCalon(daftar, dibatalkan).withIndex()) {
-        if (n % 256 == 0 && dibatalkan()) throw DibatalkanException()
-        val (i, j) = pasangan
-        if (akar(i) != akar(j) && sama(i, j)) induk[akar(i)] = akar(j)
+    val urutSimpan = compareByDescending<Int> { daftar[it].piksel }.thenByDescending { daftar[it].file.ukuran }.thenBy { daftar[it].file.diubah }
+    val terpakai = BooleanArray(daftar.size)
+    val hasil = mutableListOf<Duplikat>()
+    for (i in calon.keys.sorted().sortedWith(urutSimpan)) {
+        if (dibatalkan()) throw DibatalkanException()
+        if (terpakai[i]) continue
+        val salinan = calon.getValue(i).filter { !terpakai[it] && sama(minOf(i, it), maxOf(i, it)) }.sortedWith(urutSimpan)
+        if (salinan.isEmpty()) continue
+        val kelompok = listOf(i) + salinan
+        kelompok.forEach { terpakai[it] = true }
+        hasil += Duplikat(kelompok.map { daftar[it].file })
     }
-    return daftar.indices.groupBy { akar(it) }.values
-        .filter { it.size >= 2 }
-        .map { g ->
-            Duplikat(
-                g.map { daftar[it] }
-                    .sortedWith(compareByDescending<SidikMirip> { it.piksel }.thenByDescending { it.file.ukuran }.thenBy { it.file.diubah })
-                    .map { it.file },
-            )
-        }
-        .sortedByDescending { it.hemat }
+    return hasil.sortedByDescending { it.hemat }
 }
 
 /** Foto dan video yang perlu diperiksa, dari hasil pindai. */

@@ -61,4 +61,17 @@ class PemindahTest {
         assertTrue(buatFolder(a, "Arsip").isDirectory)
         assertThrows(GagalOperasi::class.java) { buatFolder(a, "Arsip") }
     }
+
+    @Test fun folderYangTidakTerbacaTidakIkutTerhapusSaatDipindah() {
+        val a = tmp.newFolder("a")
+        val foto = tulis(a, "Foto/1.jpg", "satu")
+        // Pindah ke penyimpanan lain (rename gagal), dan isi foldernya sempat tidak bisa dibaca saat disalin.
+        var dibaca = 0
+        val sumber = object : File(a, "Foto") {
+            override fun renameTo(dest: File) = false
+            override fun listFiles(): Array<File>? = if (dibaca++ == 0) null else super.listFiles()
+        }
+        assertThrows(GagalOperasi::class.java) { Pemindah(ctx).jalankan(sumber, tmp.newFolder("b"), pindah = true) }
+        assertTrue(foto.exists())
+    }
 }

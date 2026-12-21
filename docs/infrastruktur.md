@@ -9,7 +9,10 @@ Tanpa server dan tanpa biaya. Kode di GitHub, APK dibuat GitHub Actions, dipasan
 1. Tes (`./gradlew testDebugUnitTest`, termasuk render layar dengan Robolectric).
 2. `./gradlew assembleRelease` (R8 aktif, APK sekitar 2 MB).
 3. APK diunggah sebagai artifact (bisa diunduh dari halaman Actions, semua branch).
-4. Di branch `main` saja: dibuat GitHub Release `v1.0.<nomor run>` berisi APK.
+4. Di branch `main` saja: job `rilis` membuat GitHub Release `v1.0.<nomor run>` berisi APK dari langkah 3.
+
+Action dari luar dikunci ke SHA (bukan tag), dan hanya job `rilis` yang boleh menulis ke repo, karena job `build`
+memegang kunci tanda tangan. Memperbarui action: ganti SHA dan komentar versinya bersamaan.
 
 Nomor versi = nomor run GitHub Actions (`NOMOR_BUILD`), jadi setiap build lebih baru dari sebelumnya.
 
@@ -41,7 +44,7 @@ debug sementara yang berbeda setiap build: update harus didahului copot pasang (
 
 ## Memasang di HP
 
-1. Buka halaman Releases repo ini di HP (login GitHub karena repo privat), unduh `files-*.apk` (sebelum v1.0.11 bernama `storage-analyzer-*.apk`).
+1. Buka halaman Releases repo ini di HP (bila repo privat, login GitHub dulu), unduh `files-*.apk` (sebelum v1.0.11 bernama `storage-analyzer-*.apk`).
 2. Buka file itu. Android meminta izin "Instal aplikasi tidak dikenal" untuk browser/Files: izinkan sekali.
 3. Buka aplikasi, beri izin "Akses semua file". Untuk ukuran aplikasi, beri juga "Akses penggunaan" dari kartu di Ringkasan.
 

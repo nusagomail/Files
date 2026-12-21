@@ -101,4 +101,18 @@ class MiripTest {
         assertTrue(kelompokMirip(daftar, sama = { _, _ -> false }).isEmpty())
         assertEquals(1, kelompokMirip(daftar, sama = { _, _ -> true }).size)
     }
+
+    @Test fun setiapSalinanCocokLangsungDenganYangDisimpan() {
+        // Abu-abu rata 100, 103, 106: yang bersebelahan sama, tetapi yang pertama dan terakhir tidak.
+        val kecil = listOf(100, 103, 106).map { v -> ByteArray(SISI_KECIL * SISI_KECIL) { v.toByte() } }
+        assertTrue(gambarSama(kecil[0], kecil[1])); assertTrue(gambarSama(kecil[1], kecil[2])); assertFalse(gambarSama(kecil[0], kecil[2]))
+        fun kelompok(vararg piksel: Int) = kelompokMirip(
+            piksel.mapIndexed { i, p -> SidikMirip(InfoFile("/x/$i.jpg", "$i.jpg", 500_000, 1, Jenis.FOTO), 0L, p, p) },
+            sama = { i, j -> gambarSama(kecil[i], kecil[j]) },
+        ).map { g -> g.file.map { it.nama } }
+        // Yang disimpan 0.jpg: 2.jpg berbeda darinya, jadi tidak boleh ikut dianggap salinan.
+        assertEquals(listOf(listOf("0.jpg", "1.jpg")), kelompok(3000, 2000, 1000))
+        // Yang disimpan 1.jpg cocok langsung dengan keduanya.
+        assertEquals(listOf(listOf("1.jpg", "0.jpg", "2.jpg")), kelompok(2000, 3000, 1000))
+    }
 }

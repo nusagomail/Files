@@ -35,4 +35,12 @@ class KompresTest {
         assertEquals("VID_1 (kecil).mp4", namaKecil("VID_1.mp4"))
         assertEquals("film (kecil).mp4", namaKecil("film.mkv"))
     }
+
+    @Test fun hasilTerpotongTidakUtuh() {
+        assertTrue(durasiUtuh(60_000, 60_000))
+        assertTrue(durasiUtuh(60_000, 59_200))
+        assertFalse("terpotong 10 detik", durasiUtuh(60_000, 50_000))
+        assertFalse("hasil tidak terbaca", durasiUtuh(60_000, 0))
+        assertFalse("tidak bisa dibandingkan", durasiUtuh(0, 60_000))
+    }
 }

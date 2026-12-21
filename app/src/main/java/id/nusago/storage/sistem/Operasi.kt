@@ -68,7 +68,9 @@ class Pemindah(
     private fun salin(sumber: File, target: File) {
         if (sumber.isDirectory) {
             if (!target.mkdirs() && !target.isDirectory) throw GagalOperasi("Folder ${target.name} gagal dibuat")
-            sumber.listFiles()?.forEach { if (!Files.isSymbolicLink(it.toPath())) salin(it, File(target, it.name)) }
+            // Tanpa galat di sini, saat memindah, folder asli akan dihapus padahal isinya belum tersalin.
+            val isi = sumber.listFiles() ?: throw GagalOperasi("Isi folder ${sumber.name} tidak bisa dibaca")
+            isi.forEach { if (!Files.isSymbolicLink(it.toPath())) salin(it, File(target, it.name)) }
             return
         }
         val buf = ByteArray(1 shl 20)

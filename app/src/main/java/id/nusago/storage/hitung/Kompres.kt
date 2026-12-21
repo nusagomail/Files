@@ -21,6 +21,10 @@ fun bitrateTujuan(lebar: Int, tinggi: Int, fps: Float, bitrateAsli: Long): Long?
 /** Hasil kompres hanya disimpan bila paling tidak 10% lebih kecil dari aslinya. */
 fun layakDisimpan(asli: Long, hasil: Long): Boolean = hasil in 1..(asli * 9 / 10)
 
+/** Video hasil kompres utuh bila durasinya (milidetik) sama dengan aslinya, selisih paling banyak 1 detik. */
+fun durasiUtuh(asli: Long, hasil: Long): Boolean =
+    asli > 0 && hasil > 0 && kotlin.math.abs(asli - hasil) <= SELISIH_DURASI
+
 /** "VID_1.mp4" → "VID_1 (kecil).mp4". */
 fun namaKecil(nama: String): String {
     val dasar = nama.substringBeforeLast('.', nama)

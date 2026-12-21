@@ -19,6 +19,9 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   saat aplikasi dibuka. Menu Tempat sampah: pulihkan, hapus permanen, kosongkan. Saran bersih: duplikat (SHA-256 isi
   file, minimal 100 KB, yang disimpan file paling lama), APK, status WhatsApp tersimpan, folder kosong (langsung
   dihapus, menolak bila ternyata ada file). Ide "file sementara" tidak dibuat (tidak bisa dikenali dengan pasti).
+  Sejak 2026-12-21: folder berisi ikut terhapus permanen (`hapusPohon`, tautan simbolik tidak diikuti); daftar
+  `sampah.json` ditulis sebelum file dipindah dan ditukar utuh; isi sampah yang tidak tercatat (daftar rusak) tetap
+  tampil dan dipulihkan ke Download; jalur di luar folder sampah di daftar itu diabaikan.
 - **Penampil di dalam aplikasi (pemilik 2026-12-18, "capek bolak-balik aplikasi lain").** Ketuk file: foto (cubit
   untuk memperbesar), video dan audio (Media3 ExoPlayer), PDF (`PdfRenderer` bawaan), dan teks (512 KB pertama) tampil
   di dalam aplikasi; geser kiri/kanan untuk file lain di folder yang sama, terbaru dulu. Word, Excel, PowerPoint, RAW,
@@ -42,7 +45,8 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 - **Kompres video (pemilik 2026-12-19, "video penting, kalau dihapus repot").** Pilih video lalu Lainnya → Kompres
   video: dikodekan ulang ke H.265 dengan resolusi tetap dan suara disalin (Media3 Transformer, encoder HP). Bitrate
   tujuan = lebar × tinggi × fps (maks 60) × 0,1, minimal 2 Mbps; video yang bitratenya tidak lebih dari 1,25 kali
-  tujuan dilewati (mis. video WhatsApp), hasil yang hematnya kurang dari 10% dibuang. Hasil "<nama> (kecil).mp4" di
+  tujuan dilewati (mis. video WhatsApp), hasil yang hematnya kurang dari 10% atau durasinya beda lebih dari 1 detik
+  dari aslinya (terpotong) dibuang. Hasil "<nama> (kecil).mp4" di
   sebelah aslinya; file asli baru ke tempat sampah setelah pemilik memilih "Buang asli". Kompres tetap lossy (tidak
   ada kompres video tanpa turun kualitas sama sekali). **ZIP ditolak pemilik**: jangan ditambahkan. Foto belum.
 - **Saringan dan duplikat mirip (pemilik 2026-12-19).** Kategori, Cari, dan Jelajah punya urutan Terbaru, Terlama,
@@ -53,7 +57,8 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   maks 1 detik), beda maks 5 bit, rasio sisi sama, hanya sebagai penyaring. Setiap pasangan calon dipastikan dengan
   gambar abu-abu 96 x 96 (rata-rata area; video: bingkai tepat di tengah): tidak ada piksel yang beda lebih dari 28 dan
   rata-rata maks 3 (pemilik 2026-12-19: bukti transfer, logo, dan screenshot web sempat dianggap mirip; yang dicari
-  hanya yang double). Gambar 96 x 96 disimpan di `cacheDir/kembar`. Yang disimpan resolusi terbesar lalu file terbesar;
+  hanya yang double). Gambar 96 x 96 disimpan di `cacheDir/kembar`. Yang disimpan resolusi terbesar lalu file terbesar,
+  dan setiap salinan harus cocok langsung dengan yang disimpan (bukan berantai lewat file lain, 2026-12-21);
   pemilik tetap memeriksa sebelum membuang (lewat tempat sampah).
 - **Pekerjaan panjang tetap jalan di latar (pemilik 2026-12-19, "sering berhenti tengah jalan").** Cari duplikat,
   foto & video kembar, dan kompres video berjalan bersama layanan latar dengan notifikasi kemajuan
