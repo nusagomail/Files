@@ -114,4 +114,73 @@ class BersihTest {
         val f = InfoFile("/a", "a", 1_500_000_000, 0, Jenis.VIDEO)
         assertEquals("2 file (3,00 GB)", ringkasFile(listOf(f, f.copy(jalur = "/b"))))
     }
+
+    private fun foto(nama: String) = InfoFile("/s/$nama", nama, 500_000, 1, Jenis.FOTO)
+    private fun jaga(dibuang: List<InfoFile>, sama: List<Duplikat>, kembar: List<Duplikat>, ada: Set<InfoFile>) =
+        jagaSalinan(dibuang, sama, kembar, sama = { it in ada })
+
+    @Test fun salinanTerakhirDitahanBilaYangDisimpanSudahTidakAda() {
+        val (a, b, c) = listOf(foto("a"), foto("b"), foto("c"))
+        val grup = listOf(Duplikat(listOf(a, b, c)))
+        // Lengkap: semua salinan boleh dibuang.
+        assertEquals(PilihanBuang(listOf(b, c), emptyList()), jaga(listOf(b, c), grup, emptyList(), setOf(a, b, c)))
+        // a sudah dihapus lewat Galeri: satu salinan ditahan, sisanya tetap boleh.
+        assertEquals(PilihanBuang(listOf(c), listOf(b)), jaga(listOf(b, c), grup, emptyList(), setOf(b, c)))
+        // File di luar kelompok mana pun tidak ikut diperiksa.
+        assertEquals(PilihanBuang(listOf(foto("x")), emptyList()), jaga(listOf(foto("x")), grup, emptyList(), emptySet()))
+    }
+
+    @Test fun duaDaftarYangMenyimpanSalinanBerbedaTidakMembuangSemuanya() {
+        val (a, b) = listOf(foto("a"), foto("b"))
+        val h = jaga(listOf(b, a), listOf(Duplikat(listOf(a, b))), listOf(Duplikat(listOf(b, a))), setOf(a, b))
+        assertEquals(PilihanBuang(listOf(a), listOf(b)), h)
+    }
+
+    @Test fun salinanSamaPersisBolehHabisBilaVersiTerbaiknyaMasihAda() {
+        val (besar, a, b) = listOf(foto("besar"), foto("a"), foto("b"))
+        val h = jaga(listOf(b, a), listOf(Duplikat(listOf(a, b))), listOf(Duplikat(listOf(besar, a, b))), setOf(besar, a, b))
+        assertEquals(PilihanBuang(listOf(b, a), emptyList()), h)
+    }
+
+    @Test fun kembarHanyaDibandingkanDenganYangDisimpan() {
+        val (simpan, a, b) = listOf(foto("simpan"), foto("a"), foto("b"))
+        val grup = listOf(Duplikat(listOf(simpan, a, b)))
+        // Yang disimpan hilang: a dan b belum tentu saling kembar, jadi keduanya ditahan.
+        assertEquals(listOf(a, b), jaga(listOf(a, b), emptyList(), grup, setOf(a, b)).ditahan)
+        // Yang disimpan dipilih sendiri, salinannya tetap ada.
+        assertEquals(PilihanBuang(listOf(simpan), emptyList()), jaga(listOf(simpan), emptyList(), grup, setOf(simpan, a, b)))
+    }
+
+    @Test fun fileYangBerubahBukanSalinanLagi() {
+        val (a, b) = listOf(foto("a"), foto("b"))
+        // b diedit setelah pencarian: isinya tidak ada di tempat lain.
+        assertEquals(listOf(b), jaga(listOf(b), listOf(Duplikat(listOf(a, b))), emptyList(), setOf(a)).ditahan)
+    }
+
+    @Test fun yangTidakDijagaBolehDibuangSemua() {
+        val (a, b) = listOf(foto("a"), foto("b"))
+        val h = jagaSalinan(listOf(a, b), listOf(Duplikat(listOf(a, b))), emptyList(), dijaga = { false }, sama = { true })
+        assertEquals(PilihanBuang(listOf(a, b), emptyList()), h)
+        // a dibuang tanpa dijaga, b dijaga: b tinggal satu-satunya.
+        assertEquals(listOf(b), jagaSalinan(listOf(a, b), listOf(Duplikat(listOf(a, b))), emptyList(), dijaga = { it == b }, sama = { true }).ditahan)
+    }
+
+    @Test fun kelompokSetelahFileHilang() {
+        val (a, b, c) = listOf(foto("a"), foto("b"), foto("c"))
+        val grup = listOf(Duplikat(listOf(a, b, c)))
+        assertEquals(listOf(Duplikat(listOf(b, c))), sisakan(grup, isiSama = true) { it != a })
+        assertEquals(emptyList<Duplikat>(), sisakan(grup, isiSama = false) { it != a })
+        assertEquals(listOf(Duplikat(listOf(a, c))), sisakan(grup, isiSama = false) { it != b })
+        assertEquals(emptyList<Duplikat>(), sisakan(grup, isiSama = true) { it == a })
+    }
+
+    @Test fun masihSamaMembacaDisk() {
+        val f = tulis(tmp.root, "a.bin", bytes(100))
+        val info = InfoFile(f.path, f.name, f.length(), f.lastModified(), Jenis.LAINNYA)
+        assertTrue(masihSama(info))
+        f.writeBytes(bytes(101)); f.setLastModified(info.diubah)
+        assertFalse(masihSama(info))
+        f.delete()
+        assertFalse(masihSama(info))
+    }
 }

@@ -49,5 +49,8 @@ class SimpananTest {
         val teks = kelompokKeTeks(listOf(Duplikat(listOf(f("a.jpg"), f("a (1).jpg"))), Duplikat(listOf(f("b.jpg"), f("b2.jpg"), f("b3.jpg")))))
         val sekarang = listOf(f("a.jpg"), f("b.jpg"), f("b3.jpg"))
         assertEquals(listOf(Duplikat(listOf(f("b.jpg"), f("b3.jpg")))), kelompokDariTeks(teks, sekarang))
+        // Kembar: tanpa b.jpg (yang disimpan), b2 dan b3 belum tentu saling kembar.
+        assertEquals(1, kelompokDariTeks(teks, listOf(f("b2.jpg"), f("b3.jpg"))).size)
+        assertEquals(0, kelompokDariTeks(teks, listOf(f("b2.jpg"), f("b3.jpg")), isiSama = false).size)
     }
 }

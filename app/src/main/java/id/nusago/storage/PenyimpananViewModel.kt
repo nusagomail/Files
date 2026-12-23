@@ -40,16 +40,24 @@ sealed interface StatusPindai {
     data class Gagal(val pesan: String) : StatusPindai
 }
 
-/** Permintaan yang butuh jendela konfirmasi Android (media di tempat sampah bawaan Android). */
-data class Permintaan(
-    val intent: PendingIntent,
+/** Jendela konfirmasi Android yang sedang ditunggu (media di tempat sampah bawaan Android). */
+data class Permintaan(val intent: PendingIntent, val kerja: KerjaMedia)
+
+/** Media yang dipindah, dipulihkan, atau dihapus lewat satu atau beberapa jendela konfirmasi Android. */
+data class KerjaMedia(
     val jenis: JenisPermintaan,
+    /** Kelompok yang belum disetujui, paling banyak [BATAS_MEDIA] per jendela; yang pertama sedang atau akan ditanyakan. */
+    val antre: List<List<Uri>>,
+    /** Jumlah media yang sudah disetujui. */
+    val disetujui: Int = 0,
+    /** Isi sampah aplikasi yang sudah dipulihkan atau dihapus sebelum jendela ini. */
+    val lain: Int = 0,
     /** File yang diminta dipindah ke sampah (untuk [JenisPermintaan.KE_SAMPAH]). */
     val file: List<InfoFile> = emptyList(),
-    /** File yang sudah berhasil dipindah ke sampah aplikasi sebelum permintaan ini. */
+    /** File yang sudah berhasil dipindah ke sampah aplikasi sebelum jendela ini. */
     val sudah: List<InfoFile> = emptyList(),
     val diminta: Int = 0,
-    val jumlah: Int = 0,
+    val ditahan: Int = 0,
 )
 
 data class Papan(val file: List<InfoFile>, val pindah: Boolean)
@@ -134,6 +142,12 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
     private var tugasDuplikat: Job? = null
     private var tugasMirip: Job? = null
     private var sampahDibersihkan = false
+    /**
+     * Hasil cari terakhir apa adanya (tidak ikut disaring seperti yang tampil), untuk memastikan salinan terakhir tidak
+     * ikut terbuang walau file yang disimpan sudah hilang dari daftar.
+     */
+    private var asalDuplikat: List<Duplikat> = emptyList()
+    private var asalKembar: List<Duplikat> = emptyList()
     /** Sidik dan SHA-256 yang sudah dihitung, agar pencarian yang terhenti atau diulang melanjutkan, bukan mulai dari nol. */
     /** Gambar kecil pemastian foto & video kembar, satu berkas per file (kunci: jalur, ukuran, waktu ubah). */
     private val folderKecil by lazy { File(getApplication<Application>().cacheDir, "kembar") }
@@ -171,9 +185,11 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
             val muat = withContext(Dispatchers.IO) {
                 val h = berkasHasil.takeIf { it.exists() }?.inputStream()?.use { bacaHasil(it) } ?: return@withContext null
                 val cari = berkasCari.takeIf { it.exists() }?.readText().orEmpty()
-                fun bagian(nama: String) = cari.substringAfter("#$nama\n", "").substringBefore("\n#")
-                    .takeIf { "#$nama\n" in cari }?.let { StatusDuplikat.Selesai(kelompokDariTeks(it, h.semua)) }
-                Triple(h, bagian("duplikat"), bagian("kembar"))
+                // File bisa sudah dihapus lewat Galeri atau aplikasi lain sejak pencarian terakhir.
+                fun bagian(nama: String, isiSama: Boolean) = cari.substringAfter("#$nama\n", "").substringBefore("\n#")
+                    .takeIf { "#$nama\n" in cari }
+                    ?.let { StatusDuplikat.Selesai(sisakan(kelompokDariTeks(it, h.semua, isiSama), isiSama, ::masihSama)) }
+                Triple(h, bagian("duplikat", true), bagian("kembar", false))
             }
             sudahMuat = true
             if (muat == null) {
@@ -182,6 +198,8 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                 return@launch
             }
             val (h, dup, mirip) = muat
+            asalDuplikat = dup?.kelompok.orEmpty()
+            asalKembar = mirip?.kelompok.orEmpty()
             _keadaan.update {
                 it.copy(status = StatusPindai.Selesai(h), hasilTerakhir = h, duplikat = dup ?: StatusDuplikat.Belum, mirip = mirip ?: StatusDuplikat.Belum)
             }
@@ -231,12 +249,10 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                 if (diam) {
                     // Setelah salin, pindah, ganti nama, atau hapus: hasil cari tetap ada, hanya file yang tidak ada lagi
                     // dibuang. Pencarian yang sedang jalan dibiarkan selesai.
-                    val ada = hasil.semua.mapTo(HashSet()) { it.jalur }
-                    fun saring(st: StatusDuplikat) = (st as? StatusDuplikat.Selesai)?.let { d ->
-                        StatusDuplikat.Selesai(d.kelompok.map { Duplikat(it.file.filter { f -> f.jalur in ada }) }.filter { it.file.size >= 2 })
-                    } ?: st
-                    _keadaan.update {
-                        it.copy(status = StatusPindai.Selesai(hasil), hasilTerakhir = hasil, duplikat = saring(it.duplikat), mirip = saring(it.mirip))
+                    val ada = hasil.semua.associateBy { it.jalur }
+                    _keadaan.update { k ->
+                        saringKelompok(k) { f -> ada[f.jalur]?.let { it.ukuran == f.ukuran && it.diubah == f.diubah } == true }
+                            .copy(status = StatusPindai.Selesai(hasil), hasilTerakhir = hasil)
                     }
                     muatAplikasi(simpan = false)
                     return@launch
@@ -270,6 +286,24 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             tugas?.cancelAndJoin()
             pindaiUlang(diam = true)
+        }
+    }
+
+    /** Mengeluarkan file yang tidak lolos [ada] dari hasil cari yang tampil. */
+    private fun saringKelompok(k: Keadaan, ada: (InfoFile) -> Boolean): Keadaan {
+        fun saring(st: StatusDuplikat, isiSama: Boolean) =
+            if (st is StatusDuplikat.Selesai) StatusDuplikat.Selesai(sisakan(st.kelompok, isiSama, ada)) else st
+        return k.copy(duplikat = saring(k.duplikat, true), mirip = saring(k.mirip, false))
+    }
+
+    /** Membuang dari hasil cari file yang sudah dihapus atau diubah lewat aplikasi lain (mis. Galeri). */
+    fun periksaKelompok() {
+        val k = _keadaan.value
+        val file = listOf(k.duplikat, k.mirip).filterIsInstance<StatusDuplikat.Selesai>().flatMap { s -> s.kelompok.flatMap { it.file } }
+        if (file.isEmpty()) return
+        viewModelScope.launch {
+            val berubah = withContext(Dispatchers.IO) { file.distinct().filterNot(::masihSama).toSet() }
+            if (berubah.isNotEmpty()) _keadaan.update { saringKelompok(it) { f -> f !in berubah } }
         }
     }
 
@@ -318,36 +352,47 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         val jalur = hilang.mapTo(HashSet()) { it.jalur }
         _keadaan.update { k ->
             val hasil = k.hasil ?: return@update k
-            fun kurangi(st: StatusDuplikat) = (st as? StatusDuplikat.Selesai)?.let { d ->
-                StatusDuplikat.Selesai(d.kelompok.map { Duplikat(it.file.filter { f -> f.jalur !in jalur }) }.filter { it.file.size >= 2 })
-            } ?: st
-            gantiHasil(k, hasil.tanpa(hilang)).copy(duplikat = kurangi(k.duplikat), mirip = kurangi(k.mirip), versiBerkas = k.versiBerkas + 1)
+            saringKelompok(gantiHasil(k, hasil.tanpa(hilang))) { it.jalur !in jalur }.copy(versiBerkas = k.versiBerkas + 1)
         }
     }
 
-    private fun pesanSampah(pindah: List<InfoFile>, diminta: Int, dibatalkan: Boolean = false): String {
+    private fun pesanSampah(pindah: List<InfoFile>, diminta: Int, dibatalkan: Boolean = false, ditahan: Int = 0): String {
         val gagal = diminta - pindah.size
         val teks = if (pindah.isEmpty()) "Tidak ada file yang dipindah" else "${ringkasFile(pindah)} dipindah ke tempat sampah"
         return teks + when {
-            dibatalkan && gagal > 0 -> ". $gagal file dibatalkan"
-            gagal > 0 -> ". $gagal file gagal dipindah"
+            dibatalkan && gagal > 0 -> ". ${formatAngka(gagal.toLong())} file dibatalkan"
+            gagal > 0 -> ". ${formatAngka(gagal.toLong())} file gagal dipindah"
             else -> ""
+        } + if (ditahan > 0) {
+            ". ${formatAngka(ditahan.toLong())} file ditahan agar satu salinannya tetap ada. Bila memang ingin dibuang, hapus lewat Jelajah"
+        } else {
+            ""
         }
     }
+
+    private fun galat(e: Exception): String = e.message ?: e.javaClass.simpleName
 
     /**
      * Memindah file ke tempat sampah. Foto, video, dan audio yang dikenal MediaStore masuk tempat sampah
      * Android (butuh konfirmasi Android lewat [Keadaan.permintaan]); file lain ke tempat sampah aplikasi.
+     * [dijaga] = dipilih sebagai salinan di Saran bersih: ditahan bila tidak ada salinan lain yang tersisa.
      */
-    fun hapus(file: List<InfoFile>) {
+    fun hapus(file: List<InfoFile>, dijaga: (InfoFile) -> Boolean = { false }) {
         if (file.isEmpty() || _keadaan.value.sibuk) return
         val ctx = getApplication<Application>()
+        val duplikat = asalDuplikat
+        val kembar = asalKembar
         viewModelScope.launch {
             _keadaan.update { it.copy(sibuk = true) }
             try {
+                val pilihan = withContext(Dispatchers.IO) {
+                    jagaSalinan(file, duplikat, kembar, dijaga = { dijaga(it) && File(it.jalur).exists() })
+                }
+                val dibuang = pilihan.buang
+                val ditahan = pilihan.ditahan.size
                 val (uri, pindah) = withContext(Dispatchers.IO) {
-                    val uri = uriMedia(ctx, file.map { it.jalur })
-                    uri to sampahAplikasi.pindahkan(file.filter { it.jalur !in uri })
+                    val uri = uriMedia(ctx, dibuang.map { it.jalur })
+                    uri to sampahAplikasi.pindahkan(dibuang.filter { it.jalur !in uri })
                 }
                 // Folder: ukuran semua isinya berubah, jadi dipindai ulang.
                 if (pindah.any { it.folder }) {
@@ -356,20 +401,36 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     terapkanHilang(pindah)
                 }
-                val media = file.filter { it.jalur in uri }
+                val media = dibuang.filter { it.jalur in uri }
                 if (media.isNotEmpty()) {
-                    val intent = mintaSampahMedia(ctx, media.map { uri.getValue(it.jalur) }, true)
-                    _keadaan.update { it.copy(permintaan = Permintaan(intent, JenisPermintaan.KE_SAMPAH, media, pindah, file.size)) }
+                    val antre = media.map { uri.getValue(it.jalur) }.chunked(BATAS_MEDIA)
+                    minta(KerjaMedia(JenisPermintaan.KE_SAMPAH, antre, file = media, sudah = pindah, diminta = dibuang.size, ditahan = ditahan))
                 } else {
-                    pesan(pesanSampah(pindah, file.size))
+                    pesan(pesanSampah(pindah, dibuang.size, ditahan = ditahan))
                     muatSampah()
                 }
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
-                pesan("Gagal menghapus: ${e.message ?: e.javaClass.simpleName}")
+                pesan("Gagal menghapus: ${galat(e)}")
             } finally {
                 _keadaan.update { it.copy(sibuk = false) }
             }
         }
+    }
+
+    /** Membuka jendela konfirmasi Android untuk kelompok pertama yang antre; sisanya menyusul setelah disetujui. */
+    private suspend fun minta(kerja: KerjaMedia) {
+        val ctx = getApplication<Application>()
+        val uri = kerja.antre.first()
+        val intent = withContext(Dispatchers.IO) {
+            when (kerja.jenis) {
+                JenisPermintaan.KE_SAMPAH -> mintaSampahMedia(ctx, uri, true)
+                JenisPermintaan.PULIHKAN -> mintaSampahMedia(ctx, uri, false)
+                JenisPermintaan.HAPUS_PERMANEN -> mintaHapusMedia(ctx, uri)
+            }
+        }
+        _keadaan.update { it.copy(permintaan = Permintaan(intent, kerja)) }
     }
 
     /** Dipanggil setelah jendela konfirmasi Android ditutup. */
@@ -377,20 +438,44 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
         val p = _keadaan.value.permintaan ?: return
         _keadaan.update { it.copy(permintaan = null) }
         viewModelScope.launch {
-            when (p.jenis) {
-                JenisPermintaan.KE_SAMPAH -> {
-                    val hilang = if (disetujui) withContext(Dispatchers.IO) { p.file.filter { !File(it.jalur).exists() } } else emptyList()
-                    terapkanHilang(hilang)
-                    pesan(pesanSampah(p.sudah + hilang, p.diminta, dibatalkan = !disetujui))
-                }
-                JenisPermintaan.PULIHKAN -> if (disetujui) {
-                    pesan("${p.jumlah} file dipulihkan")
-                    pindaiUlang()
-                }
-                JenisPermintaan.HAPUS_PERMANEN -> if (disetujui) pesan("${p.jumlah} file dihapus permanen")
+            if (!disetujui) return@launch laporkan(p.kerja, "dibatalkan")
+            val kerja = p.kerja.copy(disetujui = p.kerja.disetujui + p.kerja.antre.first().size, antre = p.kerja.antre.drop(1))
+            if (kerja.antre.isEmpty()) return@launch laporkan(kerja, "")
+            try {
+                minta(kerja)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                laporkan(kerja, "gagal")
             }
-            muatSampah()
         }
+    }
+
+    /** Pesan dan pembaruan angka setelah jendela terakhir; [sisa] = nasib media yang belum disetujui. */
+    private suspend fun laporkan(kerja: KerjaMedia, sisa: String) {
+        val belum = kerja.antre.sumOf { it.size }
+        val n = kerja.lain + kerja.disetujui
+        fun teks(kata: String) = (if (n == 0) "Tidak ada file yang $kata" else "${formatAngka(n.toLong())} file $kata") +
+            if (belum > 0) ". ${formatAngka(belum.toLong())} file $sisa" else ""
+        when (kerja.jenis) {
+            JenisPermintaan.KE_SAMPAH -> {
+                val hilang = if (kerja.disetujui == 0) emptyList() else withContext(Dispatchers.IO) { kerja.file.filter { !File(it.jalur).exists() } }
+                terapkanHilang(hilang)
+                pesan(pesanSampah(kerja.sudah + hilang, kerja.diminta, dibatalkan = sisa == "dibatalkan", ditahan = kerja.ditahan))
+            }
+            JenisPermintaan.PULIHKAN -> {
+                pesan(teks("dipulihkan"))
+                if (n > 0) adaYangKembali()
+            }
+            JenisPermintaan.HAPUS_PERMANEN -> pesan(teks("dihapus permanen"))
+        }
+        muatSampah()
+    }
+
+    /** File kembali dari sampah: angka diperbarui diam-diam, hasil cari duplikat dan kembar tetap ada. */
+    private fun adaYangKembali() {
+        _keadaan.update { it.copy(versiBerkas = it.versiBerkas + 1) }
+        segarkan()
     }
 
     fun muatSampah() {
@@ -409,19 +494,21 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Memulihkan isi sampah. Media butuh konfirmasi Android. */
     fun pulihkan(aplikasi: Set<String>, media: List<Uri>) {
-        val ctx = getApplication<Application>()
         viewModelScope.launch {
-            if (aplikasi.isNotEmpty()) {
-                val n = withContext(Dispatchers.IO) { sampahAplikasi.pulihkan(aplikasi) }
-                if (media.isEmpty()) {
-                    pesan("$n file dipulihkan")
-                    pindaiUlang()
+            var n = 0
+            try {
+                if (aplikasi.isNotEmpty()) n = withContext(Dispatchers.IO) { sampahAplikasi.pulihkan(aplikasi) }
+                if (media.isNotEmpty()) {
+                    minta(KerjaMedia(JenisPermintaan.PULIHKAN, media.chunked(BATAS_MEDIA), lain = n))
+                } else {
+                    pesan("${formatAngka(n.toLong())} file dipulihkan")
+                    if (n > 0) adaYangKembali()
                 }
-            }
-            if (media.isNotEmpty()) {
-                _keadaan.update {
-                    it.copy(permintaan = Permintaan(mintaSampahMedia(ctx, media, false), JenisPermintaan.PULIHKAN, jumlah = aplikasi.size + media.size))
-                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                pesan("Gagal memulihkan: ${galat(e)}")
+                if (n > 0) adaYangKembali()
             }
             muatSampah()
         }
@@ -429,16 +516,18 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
 
     /** Menghapus permanen isi sampah. Media butuh konfirmasi Android. */
     fun hapusPermanen(aplikasi: Set<String>, media: List<Uri>) {
-        val ctx = getApplication<Application>()
         viewModelScope.launch {
-            if (aplikasi.isNotEmpty()) {
-                val bebas = withContext(Dispatchers.IO) { sampahAplikasi.hapusPermanen(aplikasi) }
-                if (media.isEmpty()) pesan("${formatUkuran(bebas)} dibebaskan")
-            }
-            if (media.isNotEmpty()) {
-                _keadaan.update {
-                    it.copy(permintaan = Permintaan(mintaHapusMedia(ctx, media), JenisPermintaan.HAPUS_PERMANEN, jumlah = aplikasi.size + media.size))
+            try {
+                val bebas = if (aplikasi.isEmpty()) 0L else withContext(Dispatchers.IO) { sampahAplikasi.hapusPermanen(aplikasi) }
+                if (media.isNotEmpty()) {
+                    minta(KerjaMedia(JenisPermintaan.HAPUS_PERMANEN, media.chunked(BATAS_MEDIA), lain = aplikasi.size))
+                } else {
+                    pesan("${formatUkuran(bebas)} dibebaskan")
                 }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                pesan("Gagal menghapus: ${galat(e)}")
             }
             muatSampah()
         }
@@ -488,8 +577,9 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                             if (jam.simpan(20_000)) ingatan.simpan()
                         },
                         dibatalkan = { !isActive },
-                    )
+                    ).let { sisakan(it, isiSama = true, ::masihSama) } // file bisa dihapus selama mencari
                 }
+                asalDuplikat = d
                 _keadaan.update { it.copy(duplikat = StatusDuplikat.Selesai(d)) }
             } catch (e: CancellationException) {
                 _keadaan.update { it.copy(duplikat = StatusDuplikat.Belum) }
@@ -575,8 +665,9 @@ class PenyimpananViewModel(app: Application) : AndroidViewModel(app) {
                     kelompokMirip(daftar, sama = { i, j ->
                         val a = kecil[i]; val b = kecil[j]
                         a != null && b != null && gambarSama(a, b)
-                    }, dibatalkan = { !isActive })
+                    }, dibatalkan = { !isActive }).let { sisakan(it, isiSama = false, ::masihSama) }
                 }
+                asalKembar = d
                 _keadaan.update { it.copy(mirip = StatusDuplikat.Selesai(d)) }
             } catch (e: CancellationException) {
                 _keadaan.update { it.copy(mirip = StatusDuplikat.Belum) }

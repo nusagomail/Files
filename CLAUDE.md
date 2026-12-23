@@ -72,6 +72,17 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   saat aplikasi dibuka, hasil terakhir langsung tampil. Pindai penuh hanya saat pertama kali (belum ada simpanan) atau
   pemilik menekan "Pindai ulang". Setelah salin/pindah/ganti nama/hapus, pembaruan berjalan diam-diam tanpa tanda
   memindai, dan hasil cari tetap ada (hanya file yang tidak ada lagi dibuang).
+- **Salinan terakhir tidak ikut terbuang (pemilik 2026-12-23).** Hasil cari tersimpan di HP, sedangkan file yang
+  "Disimpan" bisa sudah dihapus lewat Galeri. Di Saran bersih, `jagaSalinan()` memeriksa disk tepat sebelum membuang:
+  salinan yang tidak punya salinan lain yang masih utuh (ada, ukuran dan waktu ubah sama) ditahan dan pemilik diberi
+  tahu; bila memang ingin dibuang, lewat Jelajah. Yang dipakai hasil cari asli (`asalDuplikat`, `asalKembar`), bukan
+  daftar yang tampil. File yang dipilih dari daftar APK dan status WhatsApp tidak dijaga (`pemilihBebas`). Foto & video
+  kembar yang kehilangan file yang disimpan kelompoknya bubar (`sisakan`), karena salinannya tidak saling dicocokkan.
+- Setelah memulihkan dari tempat sampah, angka diperbarui diam-diam (`segarkan()`), bukan pindai penuh (2026-12-23).
+- Android 16 menolak lebih dari 2.000 media per jendela konfirmasi, jadi permintaan dibagi per `BATAS_MEDIA` dan jendela
+  berikutnya dibuka setelah yang sebelumnya disetujui (`KerjaMedia`).
+- Layanan latar dihentikan hanya dari dalam (`stopSelf(startId)`), jangan `stopService`: menghentikannya sebelum
+  `startForeground()` membuat Android menutup paksa aplikasi (`LatarTest`).
 - Cache aplikasi lain tidak bisa dihapus tanpa root: aplikasi hanya membuka halaman pengaturan aplikasi itu.
 
 ## Aturan
@@ -89,6 +100,8 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
   sistem dan "file di sini"; ruang bebas = warna latar.
 - Teks antarmuka berbahasa Indonesia sehari-hari; istilah dipertahankan (cache, file, folder, APK, voice note, status).
 - Tampilan diperiksa di lebar 390 dp lewat screenshot Robolectric (`TampilanTest`). Layar baru: tambah ke tes itu.
+- Alur hapus, pulihkan, dan cari diuji utuh dengan file sungguhan dan MediaStore tiruan (`PenyimpananViewModelTest`), dan
+  lewat tombolnya (`AlurSaranTest`).
 
 ## Peta kode (`app/src/main/java/id/nusago/storage/`)
 
@@ -98,7 +111,7 @@ Infrastruktur, kunci tanda tangan, dan pemasangan: `docs/infrastruktur.md`.
 | Pemindaian, pohon folder, file terbesar/lama | `hitung/Pemindai.kt`, `hitung/Teratas.kt` |
 | Kategori media WhatsApp | `hitung/WhatsApp.kt` |
 | Pembagian bar (jenis, aplikasi, sistem, tempat sampah), hitung ganda media | `hitung/Pembagian.kt` |
-| Saran bersih (duplikat, folder kosong), mengurangi hasil pindai setelah hapus | `hitung/Bersih.kt` |
+| Saran bersih (duplikat, folder kosong), menjaga salinan terakhir, mengurangi hasil pindai setelah hapus | `hitung/Bersih.kt` |
 | Foto & video kembar (dHash penyaring, pemastian piksel 96 x 96, pengelompokan) dan membacanya | `hitung/Mirip.kt`, `sistem/Mirip.kt` |
 | Ingatan sidik/SHA-256 antarpencarian; layanan latar dan notifikasi kemajuan | `hitung/Ingatan.kt`, `sistem/Latar.kt` |
 | Urutan dan saringan (waktu, ukuran, jenis), bar saringan | `hitung/Operasi.kt` (`Urutan`), `hitung/Saring.kt`, `ui/Saring.kt` |

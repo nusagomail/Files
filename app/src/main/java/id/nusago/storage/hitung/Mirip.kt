@@ -137,7 +137,8 @@ fun pasanganCalon(daftar: List<SidikMirip>, dibatalkan: () -> Boolean = { false 
 
 /**
  * Mengelompokkan foto dan video yang mirip. Setiap kelompok diurutkan agar yang pertama disimpan:
- * resolusi terbesar, lalu ukuran file terbesar (kualitas lebih baik), lalu yang paling lama. Setiap salinan cocok
+ * resolusi terbesar, lalu ukuran file terbesar (kualitas lebih baik), lalu yang paling lama dan jalur terpendek
+ * (sama dengan [cariDuplikat], agar kedua daftar tidak menyimpan salinan yang berbeda). Setiap salinan cocok
  * langsung dengan yang disimpan, bukan lewat perantara (A mirip B dan B mirip C belum tentu A mirip C).
  */
 fun kelompokMirip(
@@ -150,7 +151,8 @@ fun kelompokMirip(
         calon.getOrPut(i) { mutableListOf() } += j
         calon.getOrPut(j) { mutableListOf() } += i
     }
-    val urutSimpan = compareByDescending<Int> { daftar[it].piksel }.thenByDescending { daftar[it].file.ukuran }.thenBy { daftar[it].file.diubah }
+    val urutSimpan = compareByDescending<Int> { daftar[it].piksel }.thenByDescending { daftar[it].file.ukuran }
+        .thenBy { daftar[it].file.diubah }.thenBy { daftar[it].file.jalur.length }.thenBy { daftar[it].file.jalur }
     val terpakai = BooleanArray(daftar.size)
     val hasil = mutableListOf<Duplikat>()
     for (i in calon.keys.sorted().sortedWith(urutSimpan)) {

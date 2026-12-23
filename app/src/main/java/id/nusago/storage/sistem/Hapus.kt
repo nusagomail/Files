@@ -183,6 +183,9 @@ fun uriMedia(ctx: Context, jalur: List<String>): Map<String, Uri> {
     return hasil
 }
 
+/** Android 16 menolak permintaan untuk lebih dari 2.000 media sekaligus; selebihnya dibagi ke jendela berikutnya. */
+const val BATAS_MEDIA = 2000
+
 /** Permintaan Android (dengan jendela konfirmasinya) untuk memindah media ke / dari tempat sampah. */
 fun mintaSampahMedia(ctx: Context, uri: Collection<Uri>, keSampah: Boolean): PendingIntent =
     MediaStore.createTrashRequest(ctx.contentResolver, uri, keSampah)

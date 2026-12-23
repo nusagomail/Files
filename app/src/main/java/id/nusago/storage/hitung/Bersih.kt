@@ -130,6 +130,59 @@ data class Duplikat(val file: List<InfoFile>) {
     val hemat: Long get() = buang.sumOf { it.ukuran }
 }
 
+/** File masih ada dan belum berubah sejak dibaca, jadi hasil pencocokannya masih berlaku. */
+fun masihSama(f: InfoFile): Boolean = File(f.jalur).let { it.isFile && it.length() == f.ukuran && it.lastModified() == f.diubah }
+
+/**
+ * Kelompok setelah file yang tidak lolos [ada] dikeluarkan. File yang isinya sama persis ([isiSama]) tetap saling sama
+ * walau yang disimpan hilang. Foto & video kembar hanya dicocokkan dengan yang disimpan, jadi tanpa file itu
+ * kelompoknya bubar.
+ */
+fun sisakan(kelompok: List<Duplikat>, isiSama: Boolean, ada: (InfoFile) -> Boolean): List<Duplikat> =
+    kelompok.mapNotNull { d ->
+        if (!isiSama && !ada(d.simpan)) null else Duplikat(d.file.filter(ada)).takeIf { it.file.size >= 2 }
+    }
+
+data class PilihanBuang(val buang: List<InfoFile>, val ditahan: List<InfoFile>)
+
+/**
+ * Memastikan setiap salinan yang dibuang masih punya salinan lain yang tetap ada di HP. Yang tidak punya (yang disimpan
+ * sudah dihapus lewat aplikasi lain, berubah isinya, atau ikut dipilih di daftar lain) ditahan. Hanya file yang
+ * [dijaga] dan ada di salah satu kelompok yang diperiksa.
+ */
+fun jagaSalinan(
+    dibuang: List<InfoFile>,
+    duplikat: List<Duplikat>,
+    kembar: List<Duplikat>,
+    dijaga: (InfoFile) -> Boolean = { true },
+    sama: (InfoFile) -> Boolean = ::masihSama,
+): PilihanBuang {
+    val hilang = dibuang.mapTo(HashSet()) { it.jalur }
+    val grupSama = HashMap<String, Duplikat>()
+    val grupKembar = HashMap<String, Duplikat>()
+    duplikat.forEach { d -> d.file.forEach { grupSama[it.jalur] = d } }
+    kembar.forEach { d -> d.file.forEach { grupKembar[it.jalur] = d } }
+    val pernah = HashMap<String, Boolean>()
+    fun utuh(f: InfoFile) = pernah.getOrPut(f.jalur) { sama(f) }
+    fun bertahan(f: InfoFile) = f.jalur !in hilang && utuh(f)
+    fun aman(f: InfoFile): Boolean {
+        if (!utuh(f)) return false // isinya sudah berubah, jadi bukan salinan lagi
+        if (grupSama[f.jalur]?.file?.any { it.jalur != f.jalur && bertahan(it) } == true) return true
+        val g = grupKembar[f.jalur] ?: return false
+        return if (g.simpan.jalur == f.jalur) g.buang.any(::bertahan) else bertahan(g.simpan)
+    }
+    // Yang disimpan diperiksa lebih dulu, agar yang ditahan versi terbaiknya.
+    val urut = dibuang.filter { dijaga(it) && (it.jalur in grupSama || it.jalur in grupKembar) }.sortedBy { f ->
+        when (f.jalur) {
+            grupKembar[f.jalur]?.simpan?.jalur -> 0
+            grupSama[f.jalur]?.simpan?.jalur -> 1
+            else -> 2
+        }
+    }
+    val ditahan = urut.filter { f -> !aman(f).also { if (!it) hilang -= f.jalur } }
+    return PilihanBuang(dibuang.filter { it.jalur in hilang }, ditahan)
+}
+
 /** Bytes awal yang dibandingkan dulu sebelum membaca seluruh file. */
 const val BATAS_SIDIK_AWAL = 64L * 1024
 

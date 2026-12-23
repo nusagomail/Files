@@ -104,11 +104,16 @@ fun bacaHasil(masuk: InputStream): HasilPindai? = runCatching {
 fun kelompokKeTeks(kelompok: List<Duplikat>): String =
     kelompok.joinToString("\n") { d -> d.file.joinToString("\t") { it.jalur } }
 
-/** Kebalikan [kelompokKeTeks]; file yang tidak ada lagi di [semua] dibuang, kelompok tersisa satu file ikut dibuang. */
-fun kelompokDariTeks(teks: String, semua: List<InfoFile>): List<Duplikat> {
+/**
+ * Kebalikan [kelompokKeTeks]; file yang tidak ada lagi di [semua] dibuang, kelompok tersisa satu file ikut dibuang.
+ * Kelompok kembar (bukan [isiSama]) yang kehilangan file yang disimpan dibuang seluruhnya, seperti [sisakan].
+ */
+fun kelompokDariTeks(teks: String, semua: List<InfoFile>, isiSama: Boolean = true): List<Duplikat> {
     val peta = semua.associateBy { it.jalur }
     return teks.lineSequence().filter { it.isNotBlank() }
-        .map { baris -> Duplikat(baris.split('\t').mapNotNull { peta[it] }) }
+        .map { it.split('\t') }
+        .filter { isiSama || it.first() in peta }
+        .map { jalur -> Duplikat(jalur.mapNotNull { peta[it] }) }
         .filter { it.file.size >= 2 }
         .toList()
 }

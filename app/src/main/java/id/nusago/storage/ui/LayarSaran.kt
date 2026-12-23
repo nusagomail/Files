@@ -32,6 +32,8 @@ fun LayarSaran(
     onBatalMirip: () -> Unit,
     onHapusFolder: (List<Folder>) -> Unit,
     onFile: (InfoFile) -> Unit,
+    /** Pemilih untuk APK dan status WhatsApp, yang boleh dibuang semua tanpa menyisakan satu salinan. */
+    pemilihBebas: Pemilih = pemilih,
 ) {
     val kosong = remember(hasil) { folderKosong(hasil.akar) }
     var konfirmasiFolder by remember { mutableStateOf(false) }
@@ -42,7 +44,8 @@ fun LayarSaran(
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
             Text(
-                "Pilih file yang ingin dibuang, lalu ketuk ikon tempat sampah di atas. File bisa dipulihkan selama $HARI_SAMPAH hari.",
+                "Pilih file yang ingin dibuang, lalu ketuk ikon tempat sampah di atas. File bisa dipulihkan selama $HARI_SAMPAH hari. " +
+                    "Salinan yang ternyata tinggal satu-satunya di HP tidak ikut dibuang.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -81,11 +84,11 @@ fun LayarSaran(
             pemilih = pemilih, onFile = onFile, terbuka = terbuka, jenisDipilih = jenisMirip,
         )
 
-        bagianFile("apk", "File APK", "Berkas pemasang aplikasi. Setelah aplikasinya terpasang, berkas ini biasanya tidak dibutuhkan lagi.", hasil.apk, pemilih, onFile, terbuka)
+        bagianFile("apk", "File APK", "Berkas pemasang aplikasi. Setelah aplikasinya terpasang, berkas ini biasanya tidak dibutuhkan lagi.", hasil.apk, pemilihBebas, onFile, terbuka)
         bagianFile(
             "status", "Status WhatsApp tersimpan",
             "Salinan status yang pernah Anda lihat. WhatsApp mengunduhnya lagi bila dibuka.",
-            hasil.statusWa, pemilih, onFile, terbuka,
+            hasil.statusWa, pemilihBebas, onFile, terbuka,
         )
 
         // Folder kosong

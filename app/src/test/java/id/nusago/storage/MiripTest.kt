@@ -115,4 +115,14 @@ class MiripTest {
         // Yang disimpan 1.jpg cocok langsung dengan keduanya.
         assertEquals(listOf(listOf("1.jpg", "0.jpg", "2.jpg")), kelompok(2000, 3000, 1000))
     }
+
+    @Test fun salinanSetaraMenyimpanFileYangSamaDenganDaftarDuplikat() {
+        // Salinan sama persis (ukuran, resolusi, dan tanggal sama): daftar duplikat menyimpan jalur terpendek, jadi
+        // daftar kembar juga, apa pun urutan pindainya.
+        val asli = InfoFile("/x/DCIM/a.jpg", "a.jpg", 500_000, 1, Jenis.FOTO)
+        val salinan = InfoFile("/x/Pictures/Salinan/a.jpg", "a.jpg", 500_000, 1, Jenis.FOTO)
+        for (urut in listOf(listOf(asli, salinan), listOf(salinan, asli))) {
+            assertEquals(asli, kelompokMirip(urut.map { SidikMirip(it, 0L, 4000, 3000) }).single().simpan)
+        }
+    }
 }

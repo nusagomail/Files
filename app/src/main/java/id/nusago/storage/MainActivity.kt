@@ -83,6 +83,8 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         if (halaman == Halaman.KEAMANAN) vm.muatKeamanan()
         if (halaman == Halaman.RAM) vm.muatRam()
+        // File bisa sudah dihapus lewat Galeri selama aplikasi ditinggal.
+        if (halaman == Halaman.SARAN) vm.periksaKelompok()
     }
     var kategori by rememberSaveable { mutableStateOf(Kategori.FOTO) }
     var jalurJelajah by rememberSaveable { mutableStateOf(akar) }
@@ -90,6 +92,8 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
     var fileDipilih by remember { mutableStateOf<InfoFile?>(null) }
     var penampil by remember { mutableStateOf<Pair<InfoFile, List<InfoFile>?>?>(null) }
     var pilihan by remember { mutableStateOf<Map<String, InfoFile>>(emptyMap()) }
+    /** Pilihan dari daftar APK dan status WhatsApp: boleh dibuang semua, tidak perlu menyisakan satu salinan. */
+    var bebas by remember { mutableStateOf<Set<String>>(emptySet()) }
     var konfirmasi by remember { mutableStateOf<List<InfoFile>?>(null) }
     var gantiNama by remember { mutableStateOf<InfoFile?>(null) }
     var menuLain by remember { mutableStateOf(false) }
@@ -105,10 +109,25 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
 
     val pemilih = Pemilih(
         pilihan,
-        alih = { f -> pilihan = if (f.jalur in pilihan) pilihan - f.jalur else pilihan + (f.jalur to f) },
-        tambah = { daftar -> pilihan = pilihan + daftar.associateBy { it.jalur } },
+        alih = { f ->
+            pilihan = if (f.jalur in pilihan) pilihan - f.jalur else pilihan + (f.jalur to f)
+            bebas = bebas - f.jalur
+        },
+        tambah = { daftar ->
+            pilihan = pilihan + daftar.associateBy { it.jalur }
+            bebas = bebas - daftar.mapTo(HashSet()) { it.jalur }
+        },
+    )
+    val pemilihBebas = Pemilih(
+        pilihan,
+        alih = { f -> pemilih.alih(f); bebas = bebas + f.jalur },
+        tambah = { daftar -> pemilih.tambah(daftar); bebas = bebas + daftar.map { it.jalur } },
     )
     LaunchedEffect(tab, halaman, jalurJelajah) { pilihan = emptyMap() }
+    // Daftar salinan diganti (cari ulang atau pindai ulang): yang tadi dipilih tidak tampil lagi, jadi pilihannya dilepas.
+    LaunchedEffect(k.duplikat is StatusDuplikat.Selesai, k.mirip is StatusDuplikat.Selesai) {
+        if (halaman == Halaman.SARAN) pilihan = emptyMap()
+    }
 
     val snackbar = remember { SnackbarHostState() }
     LaunchedEffect(k.pesan) {
@@ -272,6 +291,7 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     onBatalMirip = vm::batalkanMirip,
                     onHapusFolder = vm::hapusFolder,
                     onFile = ketukFile,
+                    pemilihBebas = pemilihBebas,
                 )
                 halaman == Halaman.CARI -> LayarCari(hasil!!, pemilih, onFolder = ::keJelajah, onFile = ketukDiDaftar)
                 halaman == Halaman.KATEGORI -> LayarKategori(hasil!!, kategori, pemilih, ketukDiDaftar)
@@ -280,7 +300,7 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
                     onPindai = { vm.pindaiUlang() },
                     onBatal = vm::batalkan,
                     onIzinAplikasi = { bukaPengaturanAksesPenggunaan(ctx) },
-                    onSaran = { halaman = Halaman.SARAN },
+                    onSaran = { halaman = Halaman.SARAN; vm.periksaKelompok() },
                     onSampah = { halaman = Halaman.SAMPAH; vm.muatSampah() },
                     onCari = { halaman = Halaman.CARI },
                     onKategori = { kategori = it; halaman = Halaman.KATEGORI },
@@ -332,7 +352,9 @@ private fun Aplikasi(vm: PenyimpananViewModel) {
             },
             confirmButton = {
                 TextButton(onClick = {
-                    vm.hapus(daftar)
+                    val lepas = bebas
+                    val dariSaran = halaman == Halaman.SARAN
+                    vm.hapus(daftar, dijaga = { dariSaran && it.jalur !in lepas })
                     konfirmasi = null
                     pilihan = emptyMap()
                     penampil = null
