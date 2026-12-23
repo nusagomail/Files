@@ -74,4 +74,27 @@ class PemindahTest {
         assertThrows(GagalOperasi::class.java) { Pemindah(ctx).jalankan(sumber, tmp.newFolder("b"), pindah = true) }
         assertTrue(foto.exists())
     }
+
+    @Test fun salinFolderYangGagalTidakMeninggalkanSisa() {
+        val a = tmp.newFolder("a")
+        tulis(a, "Foto/1.jpg", "satu"); tulis(a, "Foto/Liburan/2.jpg", "dua")
+        val tujuan = tmp.newFolder("b")
+        tulis(tujuan, "lama.txt", "tetap")
+        var n = 0
+        val p = Pemindah(ctx, dibatalkan = { ++n > 2 }) // file kedua gagal
+        assertThrows(GagalOperasi::class.java) { p.jalankan(File(a, "Foto"), tujuan, pindah = false) }
+        assertEquals("tanpa folder setengah jadi", listOf("lama.txt"), tujuan.list()!!.toList())
+        assertEquals("dua", File(a, "Foto/Liburan/2.jpg").readText())
+    }
+
+    @Test fun gantiHurufBesarKecilSaja() {
+        val a = tmp.newFolder("a")
+        val f = tulis(a, "foto.jpg", "isi")
+        assertEquals("Foto.jpg", gantiNama(ctx, f, "Foto.jpg").name)
+        assertEquals(listOf("Foto.jpg"), a.list()!!.toList())
+        assertEquals("isi", File(a, "Foto.jpg").readText())
+        tulis(a, "foto.jpg", "file lain")
+        assertThrows("nama persis itu sudah dipakai file lain", GagalOperasi::class.java) { gantiNama(ctx, File(a, "foto.jpg"), "Foto.jpg") }
+        assertEquals("isi", File(a, "Foto.jpg").readText())
+    }
 }

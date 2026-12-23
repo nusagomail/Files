@@ -59,7 +59,13 @@ class Pemindah(
             catat(target)
             return target
         }
-        salin(sumber, target)
+        try {
+            salin(sumber, target)
+        } catch (e: Exception) {
+            // Target selalu nama baru, jadi yang dibuang hanya salinan yang belum jadi; sumbernya belum disentuh.
+            hapusPohon(target)
+            throw e
+        }
         if (pindah && !sumber.deleteRecursively()) throw GagalOperasi("${sumber.name} sudah disalin, tetapi aslinya gagal dihapus")
         if (pindah) catat(sumber)
         return target
@@ -106,9 +112,27 @@ class Pemindah(
 fun gantiNama(ctx: Context, f: File, nama: String): File {
     periksaNama(nama)?.let { throw GagalOperasi(it) }
     val baru = File(f.parentFile, nama)
+    if (nama != f.name && nama.equals(f.name, ignoreCase = true)) return gantiHuruf(ctx, f, baru)
     if (baru.exists()) throw GagalOperasi("Sudah ada file atau folder bernama $nama")
     if (!f.renameTo(baru)) throw GagalOperasi("Gagal mengganti nama")
     pindaiMedia(ctx, listOf(f.absolutePath, baru.absolutePath))
+    return baru
+}
+
+/**
+ * Mengganti huruf besar/kecil saja (foto.jpg menjadi Foto.jpg). Penyimpanan Android menganggap keduanya nama yang sama,
+ * jadi "sudah ada" dilihat dari daftar isi folder dan namanya diganti lewat nama sementara.
+ */
+private fun gantiHuruf(ctx: Context, f: File, baru: File): File {
+    val folder = f.parentFile!!
+    if (folder.list().orEmpty().any { it == baru.name }) throw GagalOperasi("Sudah ada file atau folder bernama ${baru.name}")
+    val sementara = File(jalurTujuan(folder.absolutePath, "ganti nama ${f.name}") { File(it).exists() })
+    if (!f.renameTo(sementara)) throw GagalOperasi("Gagal mengganti nama")
+    if (!sementara.renameTo(baru)) {
+        sementara.renameTo(f)
+        throw GagalOperasi("Gagal mengganti nama")
+    }
+    pindaiMedia(ctx, listOf(sementara.absolutePath, f.absolutePath, baru.absolutePath))
     return baru
 }
 
